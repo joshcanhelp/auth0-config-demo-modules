@@ -39,4 +39,14 @@
 
 - Extracting a reusable `Finding[]`-returning function out of `runValidate.ts` (or a scoped-down
   alternative) for watch's validate-before-push step.
-- Pull-before-watch prompt ("runs export for each local file being watched if yes").
+
+## Done since chunk 1
+
+- Pull-before-watch prompt ("runs export for each local file being watched if yes") -
+  `pullWatchedTargets` in `commands/watch.ts`, reusing `pullEntity`/`pullSingleFile` from
+  `pullEntity.ts`. Skippable with `--skip-pull-prompt`.
+- Self-write suppression and a content-equality check, so a deploy's own write-back (always bumps
+  `updated_at`) or a no-op resave never falsely shows up as a pending change.
+- Idle menu redesigned as a single pinned line (`PromptSession.menu()`/`.print()`), with a live
+  pending count and a conditional "Deploy" option (hidden when there's nothing pending, or when
+  auto-deploy is on) and an auto-deploy on/off toggle.

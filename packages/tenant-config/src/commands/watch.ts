@@ -10,12 +10,13 @@ import {
   type SelectOption,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
-import type { EntityDefinition } from "../entityRegistry.js";
+import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegistry.js";
 import {
   confirmAndRemoveMissingRecord,
   localFileNames,
   readEntityRecord,
 } from "../localEntityFiles.js";
+import { pullEntity, pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, pushSingleFile } from "../pushEntity.js";
 import { sortKeysDeep } from "../sortKeysDeep.js";
 import { runValidate } from "../validate/runValidate.js";
@@ -81,6 +82,59 @@ async function seedLastKnownContent(
   }
 }
 
+// Refreshes exactly what's about to be watched from the tenant - a whole entity's files for an
+// entity/all target, or just the named ones for a --file target (pullEntity would over-fetch the
+// rest of that entity's directory, which isn't in scope here). Runs before any fs.watch is set
+// up, so these writes never need self-write suppression - there's nothing listening yet.
+async function pullWatchedTargets(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  prompts: PromptSession,
+  targets: WatchTarget[]
+): Promise<void> {
+  for (const target of targets) {
+    if (target.fileNames) {
+      for (const baseFileName of target.fileNames) {
+        try {
+          const filePath = await pullSingleFile(
+            api,
+            tenantDir,
+            target.entity,
+            baseFileName
+          );
+          printDone(prompts, `Pulled ${filePath}`);
+        } catch (err) {
+          if (err instanceof ManagementApiError && err.status === 404) {
+            await confirmAndRemoveMissingRecord(
+              prompts,
+              tenantDir,
+              target.entity,
+              baseFileName
+            );
+            continue;
+          }
+          throw err;
+        }
+      }
+      continue;
+    }
+
+    const { pulled, staleFiles } = await pullEntity(api, tenantDir, target.entity);
+    printDone(
+      prompts,
+      `Pulled ${pulled.length} ${target.entity.name} file${pulled.length === 1 ? "" : "s"}`
+    );
+    for (const baseFileName of staleFiles) {
+      await confirmAndRemoveMissingRecord(
+        prompts,
+        tenantDir,
+        target.entity,
+        baseFileName
+      );
+    }
+  }
+}
+
 // Matches core's printStepDone/printStepInfo/printWarning styling, but routed through
 // prompts.print() so none of it ever gets interleaved with the pinned menu line below.
 function printDone(prompts: PromptSession, message: string): void {
@@ -94,7 +148,6 @@ function printIssue(prompts: PromptSession, message: string): void {
 }
 
 async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<void> {
-  assert(!options.skipPullPrompt, "--skip-pull-prompt is not implemented yet.");
   assert(options.validate, "--no-validate is not implemented yet.");
   assert(options.confirm, "--no-confirm is not implemented yet.");
 
@@ -108,6 +161,15 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
 
   const targets = await resolveWatchTargets(tenantsRoot, tenantDir, options, prompts);
   const watchedEntityNames = [...new Set(targets.map((target) => target.entity.name))];
+
+  if (!options.skipPullPrompt) {
+    const shouldPull = await prompts.confirm(
+      "Pull the latest from the tenant before watching?"
+    );
+    if (shouldPull) {
+      await pullWatchedTargets(api, tenantDir, prompts, targets);
+    }
+  }
 
   // Mutable, not read straight off `options` - the idle menu's toggle lets this flip mid-session,
   // which a `const` read from `options.autoDeploy` couldn't reflect.
