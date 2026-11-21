@@ -7,6 +7,7 @@ import type { Command } from "commander";
 import {
   ManagementApiError,
   PromptSession,
+  type SelectOption,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import type { EntityDefinition } from "../entityRegistry.js";
@@ -107,6 +108,10 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
 
   const targets = await resolveWatchTargets(tenantsRoot, tenantDir, options, prompts);
   const watchedEntityNames = [...new Set(targets.map((target) => target.entity.name))];
+
+  // Mutable, not read straight off `options` - the idle menu's toggle lets this flip mid-session,
+  // which a `const` read from `options.autoDeploy` couldn't reflect.
+  let autoDeploy = options.autoDeploy;
 
   const pending = new Map<string, PendingChange>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -220,7 +225,11 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         void (async () => {
           if (!(await isRealChange(entity, baseFileName))) return;
 
-          if (options.autoDeploy) {
+          if (autoDeploy) {
+            printInfo(
+              prompts,
+              `"${entity.name}/${baseFileName}.json" changed - deploying...`
+            );
             await deployOne({ entity, baseFileName });
             return;
           }
@@ -272,22 +281,39 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   printDone(
     prompts,
     `Watching ${watchedEntityNames.join(", ")} in ${tenantDir}` +
-      (options.autoDeploy ? " (auto-deploy on)" : "")
+      (autoDeploy ? " (auto-deploy on)" : "")
   );
 
+  type MenuChoice = "deploy" | "toggle-auto-deploy" | "validate" | "generate" | "quit";
+
   for (;;) {
-    const choice = await prompts.menu<"deploy" | "validate" | "generate" | "quit">(
+    // "Deploy" only makes sense manually - never while auto-deploy already handles every
+    // change itself, and never with nothing sitting in the queue to deploy.
+    const menuOptions: SelectOption<MenuChoice>[] = [];
+    if (!autoDeploy && pending.size > 0) {
+      menuOptions.push({ label: "Deploy", value: "deploy" });
+    }
+    menuOptions.push(
+      {
+        label: autoDeploy ? "Disable auto-deploy" : "Enable auto-deploy",
+        value: "toggle-auto-deploy",
+      },
+      { label: "Validate", value: "validate" },
+      { label: "Generate", value: "generate" },
+      { label: "Quit", value: "quit" }
+    );
+
+    const choice = await prompts.menu<MenuChoice>(
       () => `${pending.size} pending`,
-      [
-        { label: "Deploy", value: "deploy" },
-        { label: "Validate", value: "validate" },
-        { label: "Generate", value: "generate" },
-        { label: "Quit", value: "quit" },
-      ]
+      menuOptions
     );
 
     if (choice === "quit") break;
     if (choice === "deploy") await deployPending();
+    if (choice === "toggle-auto-deploy") {
+      autoDeploy = !autoDeploy;
+      printInfo(prompts, `Auto-deploy ${autoDeploy ? "enabled" : "disabled"}.`);
+    }
     if (choice === "validate") await runValidateMenu();
     if (choice === "generate")
       printInfo(prompts, "Generate isn't wired into watch's menu yet.");
