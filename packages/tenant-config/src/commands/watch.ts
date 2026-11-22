@@ -1,4 +1,3 @@
-import { strict as assert } from "node:assert";
 import { watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -19,7 +18,12 @@ import {
 import { pullEntity, pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, pushSingleFile } from "../pushEntity.js";
 import { sortKeysDeep } from "../sortKeysDeep.js";
+import { LEVEL_COLOR } from "../validate/utils/levels.js";
 import { runValidate } from "../validate/runValidate.js";
+import {
+  filterWarningFindings,
+  validateChangedRecord,
+} from "../validateChangedRecord.js";
 import { resolveWatchTargets, type WatchTarget } from "../watchTargets.js";
 
 interface WatchOptions {
@@ -148,9 +152,6 @@ function printIssue(prompts: PromptSession, message: string): void {
 }
 
 async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<void> {
-  assert(options.validate, "--no-validate is not implemented yet.");
-  assert(options.confirm, "--no-confirm is not implemented yet.");
-
   const tenantsRoot = join(process.cwd(), "tenants");
   const { tenantName, tenantDir, api } = await bootstrapTenant(
     tenantsRoot,
@@ -248,6 +249,41 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         `"${entity.name}/${baseFileName}.json" no longer exists - skipping.`
       );
       return;
+    }
+
+    if (options.validate) {
+      const allFindings = await validateChangedRecord(
+        tenantDir,
+        tenantsRoot,
+        entity,
+        record,
+        undefined
+      );
+      const findings = allFindings ? filterWarningFindings(allFindings) : null;
+
+      if (findings && findings.length > 0) {
+        printInfo(
+          prompts,
+          `Validation findings for "${entity.name}/${baseFileName}.json":`
+        );
+        for (const finding of findings) {
+          prompts.print(
+            LEVEL_COLOR[finding.level](
+              `  [${finding.level.toUpperCase()}] ${finding.message}`
+            )
+          );
+        }
+
+        if (options.confirm) {
+          const proceed = await prompts.confirm(
+            `"${entity.name}/${baseFileName}.json" has validation findings above - deploy anyway?`
+          );
+          if (!proceed) {
+            printInfo(prompts, `Skipped "${entity.name}/${baseFileName}.json".`);
+            return;
+          }
+        }
+      }
     }
 
     try {

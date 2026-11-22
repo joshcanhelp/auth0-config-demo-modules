@@ -14,7 +14,7 @@
     "soft_login_enabled": "true"
   },
   "created_at": "2026-07-31T16:41:05.000Z",
-  "cross_origin_authentication": true,
+  "cross_origin_authentication": false,
   "custom_login_page_on": true,
   "description": "This is the default app for the tenant. It is used for testing and development purposes.",
   "grant_types": [

@@ -37,10 +37,21 @@
 
 ## Deferred (named, not designed)
 
-- Extracting a reusable `Finding[]`-returning function out of `runValidate.ts` (or a scoped-down
-  alternative) for watch's validate-before-push step.
+(none currently)
 
 ## Done since chunk 1
+
+- Validate-before-push + confirm-on-warnings. Went with the scoped-down alternative rather than
+  extracting from `runValidate.ts` (which still isn't touched): a new `validateChangedRecord.ts`
+  with its own small per-entity dispatch table (mirrors `runValidate.ts`'s own
+  `SUPPORTED_ENTITIES`/`loadAndValidate`, just "clients" today - needs a new entry whenever an
+  entity gets both a validate handler and an `entityRegistry.ts` entry), calling `validateClients`
+  directly on the one changed record and filtering through the tenant's skip config
+  (`isFindingSkipped`/`loadSkipConfig`), same as `demo validate` does. `--no-validate` skips this
+  entirely; findings always print when validation runs, but the confirm gate
+  (`hasWarningLevelFindings` - `critical`/`important`, per the threshold decided above) only fires
+  when `--no-confirm` isn't set - and applies the same way whether a deploy was triggered by
+  `--auto-deploy` or the manual "Deploy" menu action, since both go through the same `deployOne`.
 
 - Pull-before-watch prompt ("runs export for each local file being watched if yes") -
   `pullWatchedTargets` in `commands/watch.ts`, reusing `pullEntity`/`pullSingleFile` from
