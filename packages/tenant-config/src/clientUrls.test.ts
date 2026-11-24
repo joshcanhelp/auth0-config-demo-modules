@@ -16,7 +16,7 @@ const clientFixture: Auth0Client = {
   token_endpoint_auth_method: "client_secret_post",
   callbacks: ["https://existing.com/callback"],
   allowed_logout_urls: ["https://existing.com"],
-  allowed_origins: ["https://existing.com"],
+  web_origins: ["https://existing.com"],
 };
 
 describe("resolveBaseUrl", () => {
@@ -53,13 +53,13 @@ describe("buildAppUrls", () => {
 describe("applyAppUrlsToClient", () => {
   it("adds callback, logout, and origin URLs for an interactive client", () => {
     const updated = applyAppUrlsToClient(
-      { ...clientFixture, app_type: "spa", allowed_origins: [] },
+      { ...clientFixture, app_type: "spa", web_origins: [] },
       "http://localhost:3000"
     );
 
     expect(updated.callbacks).toContain("http://localhost:3000/callback/abc123");
     expect(updated.allowed_logout_urls).toContain("http://localhost:3000");
-    expect(updated.allowed_origins).toContain("http://localhost:3000");
+    expect(updated.web_origins).toContain("http://localhost:3000");
   });
 
   it("leaves a non_interactive client untouched", () => {
@@ -68,7 +68,7 @@ describe("applyAppUrlsToClient", () => {
       app_type: "non_interactive",
       callbacks: [],
       allowed_logout_urls: [],
-      allowed_origins: [],
+      web_origins: [],
     };
 
     const updated = applyAppUrlsToClient(nonInteractiveClient, "http://localhost:3000");
@@ -97,28 +97,28 @@ describe("missingAppUrls", () => {
     expect(missingAppUrls(client, "http://localhost:3000")).toEqual([]);
   });
 
-  it("doesn't report allowed_origins for regular_web clients", () => {
+  it("doesn't report web_origins for regular_web clients", () => {
     const client: Auth0Client = {
       ...clientFixture,
       callbacks: ["http://localhost:3000/callback/abc123"],
       allowed_logout_urls: ["http://localhost:3000"],
-      allowed_origins: [],
+      web_origins: [],
     };
 
     expect(missingAppUrls(client, "http://localhost:3000")).toEqual([]);
   });
 
-  it("reports a missing allowed_origins for spa clients", () => {
+  it("reports a missing web_origins for spa clients", () => {
     const client: Auth0Client = {
       ...clientFixture,
       app_type: "spa",
       callbacks: ["http://localhost:3000/callback/abc123"],
       allowed_logout_urls: ["http://localhost:3000"],
-      allowed_origins: [],
+      web_origins: [],
     };
 
     expect(missingAppUrls(client, "http://localhost:3000")).toEqual([
-      "allowed origin http://localhost:3000",
+      "web origin http://localhost:3000",
     ]);
   });
 
@@ -128,7 +128,7 @@ describe("missingAppUrls", () => {
       app_type: "non_interactive",
       callbacks: [],
       allowed_logout_urls: [],
-      allowed_origins: [],
+      web_origins: [],
     };
 
     expect(missingAppUrls(client, "http://localhost:3000")).toEqual([]);

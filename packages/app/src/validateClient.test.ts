@@ -11,7 +11,7 @@ const validClient: Auth0Client = {
   token_endpoint_auth_method: "client_secret_post",
   callbacks: [],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 describe("validateClient", () => {
@@ -69,14 +69,14 @@ describe("validateClient", () => {
       grant_types: ["client_credentials"],
       callbacks: ["https://example.com/callback"],
       allowed_logout_urls: ["https://example.com"],
-      allowed_origins: ["https://example.com"],
+      web_origins: ["https://example.com"],
     };
     const errors = validateClient(client, { CLIENT_ID_abc123_SECRET: "secret" });
     expect(errors).toContain("non_interactive app_type must not have callbacks");
     expect(errors).toContain(
       "non_interactive app_type must not have allowed_logout_urls"
     );
-    expect(errors).toContain("non_interactive app_type must not have allowed_origins");
+    expect(errors).toContain("non_interactive app_type must not have web_origins");
   });
 
   it("passes for clients with both authorization_code and client_credentials", () => {
@@ -138,25 +138,25 @@ describe("validateClient", () => {
     expect(errors[0]).toContain("unknown_type");
   });
 
-  it("returns an error for regular_web with allowed_origins", () => {
+  it("returns an error for regular_web with web_origins", () => {
     const client = {
       ...validClient,
-      allowed_origins: ["https://example.com"],
+      web_origins: ["https://example.com"],
     };
     const errors = validateClient(client, { CLIENT_ID_abc123_SECRET: "secret" });
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("allowed_origins");
+    expect(errors[0]).toContain("web_origins");
   });
 
-  it("passes for regular_web without allowed_origins", () => {
-    const { allowed_origins: _, ...withoutOrigins } = validClient;
+  it("passes for regular_web without web_origins", () => {
+    const { web_origins: _, ...withoutOrigins } = validClient;
     expect(
       validateClient(withoutOrigins as Auth0Client, { CLIENT_ID_abc123_SECRET: "secret" })
     ).toHaveLength(0);
   });
 
-  it("returns an error for spa without allowed_origins", () => {
-    const { allowed_origins: _, ...withoutOrigins } = validClient;
+  it("returns an error for spa without web_origins", () => {
+    const { web_origins: _, ...withoutOrigins } = validClient;
     const client = {
       ...withoutOrigins,
       app_type: "spa",
@@ -164,6 +164,6 @@ describe("validateClient", () => {
     };
     const errors = validateClient(client as Auth0Client);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain("allowed_origins");
+    expect(errors[0]).toContain("web_origins");
   });
 });
