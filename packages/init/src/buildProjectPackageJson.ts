@@ -52,7 +52,7 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       "start:deploy": "npm start -- --tenant tenant-dev",
     },
     dependencies: {
-      MODULE_NAME: GITHUB_MODULE,
+      [MODULE_NAME]: GITHUB_MODULE,
       ...pick(rootPackageJson.dependencies, DEPENDENCY_KEYS),
     },
     devDependencies: {

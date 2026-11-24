@@ -47,6 +47,8 @@ describe("buildProjectPackageJson", () => {
         "npm install auth0-config-demo-modules@file:../auth0-config-demo-modules",
       "modules:remote":
         "npm install auth0-config-demo-modules@github:joshcanhelp/auth0-config-demo-modules#main",
+      "build:deploy": "npm run modules:remote && npm install",
+      "start:deploy": "npm start -- --tenant tenant-dev",
     });
   });
 
