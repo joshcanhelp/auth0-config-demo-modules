@@ -16,7 +16,7 @@ const backendClient: Auth0Client = {
   token_endpoint_auth_method: "client_secret_post",
   callbacks: [],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 const backendClientNoGrant: Auth0Client = {
@@ -32,7 +32,7 @@ const spaClientWithBff: Auth0Client = {
   token_endpoint_auth_method: "none",
   callbacks: [],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
   client_metadata: { bff_client_id: "bff789" },
 };
 

@@ -46,7 +46,7 @@ const frontendClient: Auth0Client = {
   token_endpoint_auth_method: "none",
   callbacks: ["http://localhost:3000/callback/abc123"],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 const backendClient: Auth0Client = {

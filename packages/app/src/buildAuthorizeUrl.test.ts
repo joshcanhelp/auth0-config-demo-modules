@@ -11,7 +11,7 @@ const client: Auth0Client = {
   token_endpoint_auth_method: "client_secret_post",
   callbacks: [],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 describe("buildAuthorizeUrl", () => {

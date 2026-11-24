@@ -9,10 +9,10 @@ function applyUrlsForAppType(
   appType: string
 ): Record<string, unknown> {
   if (appType === "non_interactive") {
-    const { callbacks, allowed_logout_urls, allowed_origins, ...rest } = client;
+    const { callbacks, allowed_logout_urls, web_origins, ...rest } = client;
     void callbacks;
     void allowed_logout_urls;
-    void allowed_origins;
+    void web_origins;
     return rest;
   }
 
@@ -25,7 +25,7 @@ function applyUrlsForAppType(
     ...client,
     callbacks: [],
     allowed_logout_urls: baseUrls,
-    ...(appType !== "regular_web" && { allowed_origins: baseUrls }),
+    ...(appType !== "regular_web" && { web_origins: baseUrls }),
   };
 }
 

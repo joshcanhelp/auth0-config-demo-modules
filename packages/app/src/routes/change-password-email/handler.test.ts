@@ -39,7 +39,7 @@ const backendClient: Auth0Client = {
   token_endpoint_auth_method: "client_secret_post",
   callbacks: ["http://localhost:3000/callback/web123"],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 const frontendClient: Auth0Client = {
@@ -50,7 +50,7 @@ const frontendClient: Auth0Client = {
   token_endpoint_auth_method: "none",
   callbacks: ["http://localhost:3000/callback/spa456"],
   allowed_logout_urls: [],
-  allowed_origins: [],
+  web_origins: [],
 };
 
 const dbConnection = { name: "Username-Password-Authentication", strategy: "auth0" };
