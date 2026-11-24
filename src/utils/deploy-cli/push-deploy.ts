@@ -6,7 +6,7 @@ import { AssetTypes } from "auth0-deploy-cli/lib/types.js";
 
 import { getClientCredentialsToken } from "../../../packages/core/src/clientCredentials.js";
 import { withRetryOnInsufficientScope } from "../../auth0/withRetryOnInsufficientScope.js";
-import { createFileCache } from "../../scripts/utils/fileCache.js";
+import { createFileCache } from "../../../packages/core/src/fileCache.js";
 import { loadDeployConfig } from "../../scripts/utils/deployConfig.js";
 import { decodeJwtPayload } from "../../../packages/core/src/jwt.js";
 

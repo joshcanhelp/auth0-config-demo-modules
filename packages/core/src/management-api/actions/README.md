@@ -19,10 +19,14 @@ supporting a deploy-at-creation flag that `update` doesn't.
   flag; `update-action.ts` has no equivalent, so an update to an already-bound action needs an
   explicit `deploy()` afterward to actually take effect.
 - **No live secret to strip on read**, same as actions-modules - `secrets` only ever returns
-  `{ name, updated_at }`. `exportFields.ts` only strips `deployed_version` (a full duplicate of
-  the currently-deployed version's code/dependencies/secrets, redundant with the draft's own
-  top-level fields). Not verified against a live call - see `../AGENTS.md`'s "Read-path field
-  handling".
+  `{ name, updated_at }` (confirmed by a real pulled action, 2026-11-24). `exportFields.ts` strips
+  `current_version` (a full duplicate of the currently deployed/built version's code plus build
+  metadata, redundant with the draft's own top-level fields). This field name is itself a real
+  example of why `../AGENTS.md`'s "Read-path field handling" warns against trusting SDK types
+  alone: the `auth0` package's generated `GetActionResponseContent` type calls this field
+  `deployed_version` - the live API actually returns `current_version`. Caught from a real pulled
+  action, not a live-call sweep of every field, so keep checking real responses as more of this
+  entity gets exercised.
 - **`list()`'s response is always the `{ actions, total, page, per_page }` envelope** - `index.ts`
   unwraps `.actions` from each page itself before handing items to `paginateAll`.
 - **`modules`** references an actions-module by `{ module_name, module_version_number }` - this

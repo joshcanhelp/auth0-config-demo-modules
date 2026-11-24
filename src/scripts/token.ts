@@ -5,7 +5,7 @@ import dotenv from "dotenv";
 
 import { selectPrompt } from "../../packages/core/src/selectPrompt.js";
 import { getClientCredentialsToken } from "../../packages/core/src/clientCredentials.js";
-import { createFileCache } from "./utils/fileCache.js";
+import { createFileCache } from "../../packages/core/src/fileCache.js";
 
 const TENANTS_DIR = "./tenants";
 

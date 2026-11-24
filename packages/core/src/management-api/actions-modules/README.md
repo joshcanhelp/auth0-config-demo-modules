@@ -11,21 +11,24 @@ this file only covers what's different here.
 
 ## What's different from a normal collection resource like clients
 
-- **Draft vs. published version is a real split, not just local-file bookkeeping.** `get`/`list`
-  return the module's current _draft_ (`code`, `dependencies`, `secrets`, plus
-  `all_changes_published`/`latest_version_number` describing the draft's relationship to what's
-  actually published). Publishing a draft as a new immutable version is a separate call -
-  `publish-action-module-version.ts`, `POST /actions/modules/:id/versions` - wired up as
-  `publishVersion()` in `index.ts`, with no equivalent in `clients/`. `create-action-module.ts` is
-  the one exception: the create call itself supports a `publish: true` flag to publish the first
-  version immediately, so a brand-new module doesn't need a separate `publishVersion()` call right
-  after.
+- **Draft vs. published version is a real split, not just local-file bookkeeping.** The raw API
+  response for `get`/`list` carries the module's current _draft_ (`code`, `dependencies`,
+  `secrets`) plus `all_changes_published`/`latest_version_number` describing the draft's
+  relationship to what's actually published - `all_changes_published` is kept in local config,
+  `latest_version_number` isn't (see `exportFields.ts` below). Publishing a draft as a new
+  immutable version is a separate call - `publish-action-module-version.ts`,
+  `POST /actions/modules/:id/versions` - wired up as `publishVersion()` in `index.ts`, with no
+  equivalent in `clients/`. `create-action-module.ts` is the one exception: the create call itself
+  supports a `publish: true` flag to publish the first version immediately, so a brand-new module
+  doesn't need a separate `publishVersion()` call right after.
 - **No live secret to strip on read.** `secrets` only ever returns `{ name, updated_at }` - the
   value is write-only, never echoed back - so unlike `clients/exportFields.ts`, there's nothing
-  secret-shaped to exclude. `exportFields.ts` here only strips `latest_version` (a full duplicate
-  of the published version's code/dependencies/secrets, redundant with the draft's own top-level
-  fields). This hasn't been verified against a live call - see `../AGENTS.md`'s "Read-path field
-  handling" before trusting it fully.
+  secret-shaped to exclude. `exportFields.ts` here strips `latest_version` (a full duplicate of
+  the published version's code/dependencies/secrets, redundant with the draft's own top-level
+  fields) and `latest_version_number` (the currently-published version number - excluded from
+  local config since it changes on every publish regardless of whether the record's own content
+  did; confirmed with the user, 2026-11-23). This hasn't been verified against a live call - see
+  `../AGENTS.md`'s "Read-path field handling" before trusting it fully.
 - **`list()`'s response is always the `{ modules, total, page, per_page }` envelope** - there's no
   plain-array shape the way clients' `is_global`-filtered list has. `index.ts`'s `list()` unwraps
   `.modules` from each page itself before handing items to `paginateAll` (which still only knows
@@ -36,11 +39,13 @@ this file only covers what's different here.
 
 ## Known gap, not yet designed
 
-Publishing a new version bumps `latest_version_number` on the module, but doesn't touch any
-Action that references this module by `{ module_name, module_version_number }` - those references
-go stale until something explicitly reconciles them. The decision (confirmed with the user,
-2026-11-23): after a push publishes a new module version, referencing actions' `modules[]` entries
-should be bumped to the new version number and pushed too. That reconciliation is
+Publishing a new version bumps `latest_version_number` on the module (API-side only - not
+persisted to local config, see above), but doesn't touch any Action that references this module by
+`{ module_name, module_version_number }` - those references go stale until something explicitly
+reconciles them. The decision (confirmed with the user, 2026-11-23): after a push publishes a new
+module version, referencing actions' `modules[]` entries should be bumped to the new version
+number - read directly off `publishVersion()`'s own response, not a local copy of
+`latest_version_number` (there isn't one) - and pushed too. That reconciliation is
 push-orchestration logic spanning two entities - it belongs in `packages/tenant-config`, once an
 `actions` entity exists there to reconcile, not in this directory (see `../AGENTS.md` on where
 that boundary sits). Not yet built.

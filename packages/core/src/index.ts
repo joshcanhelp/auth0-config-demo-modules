@@ -14,6 +14,7 @@ export * from "./apiManagement.js";
 export * from "./userProfile.js";
 export { decodeJwtPayload } from "./jwt.js";
 export * from "./memoryCache.js";
+export * from "./fileCache.js";
 export * from "./tenantUserSchema.js";
 export { selectTenant } from "./selectTenant.js";
 export type { TenantPaths, TenantPathsWithOptionalType } from "./selectTenant.js";

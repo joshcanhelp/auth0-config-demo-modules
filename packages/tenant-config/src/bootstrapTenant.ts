@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import {
+  createFileCache,
   createManagementApiClient,
+  decodeJwtPayload,
   getClientCredentialsToken,
   isTenantType,
   listTenantDirectories,
@@ -61,6 +63,30 @@ export function assertWriteAccess(tenantName: string, env: TenantEnv): void {
   );
 }
 
+// Whether a token's own granted scopes include anything beyond read-only - decoded straight from
+// the JWT's `scope` claim, so this gives the identical answer whether the token just came from a
+// fresh fetch or from bootstrapTenant's on-disk cache; nothing about the check depends on which.
+// Ported from the legacy deploy path's hasNonReadScope (src/utils/deploy-cli/push-deploy.ts).
+function hasWriteScope(token: string): boolean {
+  const { scope } = decodeJwtPayload(token) as { scope?: string };
+  const scopes = scope ? scope.split(" ") : [];
+  return scopes.some((s) => !s.startsWith("read:"));
+}
+
+// Separated from bootstrapTenant so the check itself is testable without driving a real token
+// fetch. Catches a mismatch assertWriteAccess can't see: tenants/<name>/.env declares PUSH (so
+// assertWriteAccess already passed), but the M2M application's own granted scopes turn out to be
+// read-only - stale credentials, or a grant pared back after .env was set up. Without this, the
+// first real write would fail deep inside an entity create/update call with a less obvious
+// insufficient_scope error instead of a clear message naming the actual cause.
+export function assertTokenHasWriteScope(tenantName: string, token: string): void {
+  assert(
+    hasWriteScope(token),
+    `"${tenantName}" is a PUSH tenant but the management API token only has read scopes - ` +
+      `check the M2M application's grants for tenants/${tenantName}/.env's M2M_CLIENT_ID.`
+  );
+}
+
 export interface TenantDirectory {
   tenantName: string;
   tenantDir: string;
@@ -116,11 +142,20 @@ export async function bootstrapTenant(
     assertWriteAccess(tenantName, env);
   }
 
+  // Same on-disk cache the legacy scripts use (tenants/<name>/.management-token.json) - a fresh
+  // token is only fetched once it actually expires, instead of on every command invocation.
+  const cache = createFileCache(join(tenantDir, ".management-token.json"));
   const token = await getClientCredentialsToken(
     env.TENANT_DOMAIN,
     env.M2M_CLIENT_ID,
-    env.M2M_CLIENT_SECRET
+    env.M2M_CLIENT_SECRET,
+    { cache }
   );
+
+  if (options?.requireWriteAccess) {
+    assertTokenHasWriteScope(tenantName, token);
+  }
+
   const api = createManagementApiClient({ domain: env.TENANT_DOMAIN, token });
 
   return { tenantName, tenantDir, api };

@@ -15,7 +15,7 @@ import type { AssetTypes } from "auth0-deploy-cli/lib/types.js";
 
 import { getClientCredentialsToken } from "../../packages/core/src/clientCredentials.js";
 import { withRetryOnInsufficientScope } from "../auth0/withRetryOnInsufficientScope.js";
-import { createFileCache } from "./utils/fileCache.js";
+import { createFileCache } from "../../packages/core/src/fileCache.js";
 import { selectPrompt } from "../../packages/core/src/selectPrompt.js";
 import { buildAppUrls } from "../../packages/tenant-config/src/clientUrls.js";
 import type { AppUrls } from "../../packages/tenant-config/src/clientUrls.js";

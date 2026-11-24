@@ -24,7 +24,6 @@ const strippedModule = {
   secrets: [{ name: "ARA_BASE_URL", updated_at: "2026-01-01T00:00:00.000Z" }],
   actions_using_module_total: 3,
   all_changes_published: true,
-  latest_version_number: 11,
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-02-01T00:00:00.000Z",
 };
@@ -34,7 +33,7 @@ function createFakeClient(response: unknown): ManagementApiClient {
 }
 
 describe("createActionModulesNamespace", () => {
-  it("strips latest_version from get(), but keeps every other field", async () => {
+  it("strips latest_version and latest_version_number from get(), but keeps every other field", async () => {
     const actionModules = createActionModulesNamespace(createFakeClient(rawModule));
 
     const result = await actionModules.get("mod-abc123");
@@ -42,7 +41,7 @@ describe("createActionModulesNamespace", () => {
     expect(result).toEqual(strippedModule);
   });
 
-  it("unwraps the { modules, total, ... } envelope and strips latest_version from each one", async () => {
+  it("unwraps the { modules, total, ... } envelope and strips latest_version/latest_version_number from each one", async () => {
     const actionModules = createActionModulesNamespace(
       createFakeClient({ modules: [rawModule], total: 1, page: 0, per_page: 100 })
     );
@@ -52,7 +51,7 @@ describe("createActionModulesNamespace", () => {
     expect(result).toEqual([strippedModule]);
   });
 
-  it("strips latest_version from create()'s and update()'s responses too", async () => {
+  it("strips latest_version/latest_version_number from create()'s and update()'s responses too", async () => {
     const actionModules = createActionModulesNamespace(createFakeClient(rawModule));
 
     await expect(

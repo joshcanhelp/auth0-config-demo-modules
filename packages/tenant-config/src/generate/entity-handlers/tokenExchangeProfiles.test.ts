@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +28,12 @@ function fakePrompts(): PromptSession {
     text: vi.fn().mockResolvedValue(""),
     select: vi.fn().mockResolvedValue("Validate Testing Token"),
   } as unknown as PromptSession;
+}
+
+function fakeDirent(name: string): ReturnType<typeof readdirSync>[number] {
+  return { name, isDirectory: () => true } as unknown as ReturnType<
+    typeof readdirSync
+  >[number];
 }
 
 const template = {
@@ -63,11 +70,11 @@ describe("handleTokenExchangeProfile", () => {
         typeof path === "string" &&
         (path.endsWith("profile.json") || path.endsWith("actions"))
     );
-    mockReaddirSync.mockReturnValue(["action.json"] as unknown as ReturnType<
+    mockReaddirSync.mockReturnValue([fakeDirent("action")] as unknown as ReturnType<
       typeof readdirSync
     >);
     mockReadFileSync.mockImplementation((path) => {
-      if (typeof path === "string" && path.endsWith("action.json")) {
+      if (typeof path === "string" && path.endsWith(join("action", "metadata.json"))) {
         return JSON.stringify(customTokenExchangeAction);
       }
       return JSON.stringify(template);
@@ -118,14 +125,14 @@ describe("handleTokenExchangeProfile", () => {
 
   it("only offers actions that support the custom-token-exchange trigger", async () => {
     mockReaddirSync.mockReturnValue([
-      "action1.json",
-      "action2.json",
+      fakeDirent("action1"),
+      fakeDirent("action2"),
     ] as unknown as ReturnType<typeof readdirSync>);
     mockReadFileSync.mockImplementation((path) => {
-      if (typeof path === "string" && path.endsWith("action1.json")) {
+      if (typeof path === "string" && path.endsWith(join("action1", "metadata.json"))) {
         return JSON.stringify(customTokenExchangeAction);
       }
-      if (typeof path === "string" && path.endsWith("action2.json")) {
+      if (typeof path === "string" && path.endsWith(join("action2", "metadata.json"))) {
         return JSON.stringify(postLoginAction);
       }
       return JSON.stringify(template);
@@ -189,7 +196,7 @@ describe("handleTokenExchangeProfile", () => {
 
   it("throws when no eligible actions are found", async () => {
     mockReadFileSync.mockImplementation((path) => {
-      if (typeof path === "string" && path.endsWith("action.json")) {
+      if (typeof path === "string" && path.endsWith(join("action", "metadata.json"))) {
         return JSON.stringify(postLoginAction);
       }
       return JSON.stringify(template);

@@ -98,6 +98,15 @@ function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
     return readdirSync(dir).filter((f) => f.endsWith(".html") || f.endsWith(".json"));
   }
 
+  if (entity === "actions" || entity === "action-modules") {
+    // Metadata and code live together as <name>/metadata.json + <name>/code.js, not a flat
+    // <name>.json - join(dir, f) below still works unchanged since each entry here is already
+    // "<name>/metadata.json", relative to dir.
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join(entry.name, "metadata.json"));
+  }
+
   return readdirSync(dir).filter((f) => f.endsWith(".json"));
 }
 

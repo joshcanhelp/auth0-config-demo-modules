@@ -6,13 +6,12 @@ import type { PromptSession } from "auth0-config-demo-modules/packages/core/src/
 const CUSTOM_TOKEN_EXCHANGE_TRIGGER = "custom-token-exchange";
 
 function readCustomTokenExchangeActionNames(actionsDir: string): string[] {
-  return readdirSync(actionsDir)
-    .filter((f) => f.endsWith(".json"))
-    .flatMap((f) => {
-      const action = JSON.parse(readFileSync(join(actionsDir, f), "utf-8")) as Record<
-        string,
-        unknown
-      >;
+  return readdirSync(actionsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const action = JSON.parse(
+        readFileSync(join(actionsDir, entry.name, "metadata.json"), "utf-8")
+      ) as Record<string, unknown>;
       const triggers = action.supported_triggers as Array<{ id?: string }> | undefined;
       if (
         typeof action.name !== "string" ||

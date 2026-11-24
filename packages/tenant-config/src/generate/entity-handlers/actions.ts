@@ -29,11 +29,11 @@ export function writeAction(templateDir: string, tenantDir: string, name: string
   assert(existsSync(codePath), `No code.js found in template: ${templateDir}`);
 
   const actionsDir = join(tenantDir, "actions");
-  const outputJsonPath = join(actionsDir, `${name}.json`);
-  const outputCodeDir = join(actionsDir, name);
-  const outputCodePath = join(outputCodeDir, "code.js");
+  const outputDir = join(actionsDir, name);
+  const outputJsonPath = join(outputDir, "metadata.json");
+  const outputCodePath = join(outputDir, "code.js");
 
-  assert(!existsSync(outputJsonPath), `File already exists: ${outputJsonPath}`);
+  assert(!existsSync(outputDir), `Directory already exists: ${outputDir}`);
 
   const {
     name: _name,
@@ -51,11 +51,7 @@ export function writeAction(templateDir: string, tenantDir: string, name: string
     code: `./actions/${name}/code.js`,
   };
 
-  if (!existsSync(actionsDir)) {
-    mkdirSync(actionsDir, { recursive: true });
-  }
-
-  mkdirSync(outputCodeDir, { recursive: true });
+  mkdirSync(outputDir, { recursive: true });
 
   writeFileSync(outputJsonPath, JSON.stringify(output, null, 2) + "\n");
   copyFileSync(codePath, outputCodePath);

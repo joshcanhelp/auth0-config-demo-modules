@@ -26,4 +26,10 @@ describe("createMemoryCache", () => {
     cache.clear();
     expect(cache.read()).toBeNull();
   });
+
+  it("accepts a scope without it affecting the returned token", () => {
+    const cache = createMemoryCache();
+    cache.write("token123", Date.now() + 60_000, "read:clients update:clients");
+    expect(cache.read()).toBe("token123");
+  });
 });

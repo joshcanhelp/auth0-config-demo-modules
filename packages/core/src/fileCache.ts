@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
 
-import type { TokenCache } from "../../../packages/core/src/clientCredentials.js";
+import type { TokenCache } from "./clientCredentials.js";
 
 interface CacheEntry {
   access_token: string;
   expires_at: number;
+  scope?: string;
 }
 
 export function createFileCache(cacheFile: string): TokenCache {
@@ -19,11 +20,14 @@ export function createFileCache(cacheFile: string): TokenCache {
         return null;
       }
     },
-    write(accessToken, expiresAt) {
+    write(accessToken, expiresAt, scope) {
       writeFileSync(
         cacheFile,
-        JSON.stringify({ access_token: accessToken, expires_at: expiresAt }, null, 2) +
-          "\n"
+        JSON.stringify(
+          { access_token: accessToken, expires_at: expiresAt, scope },
+          null,
+          2
+        ) + "\n"
       );
     },
     clear() {

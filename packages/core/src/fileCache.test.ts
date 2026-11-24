@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createFileCache } from "./fileCache.js";
@@ -33,6 +33,26 @@ describe("createFileCache", () => {
     const cache = createFileCache(cacheFile);
     cache.write("new-tok", futureExpiry);
     expect(cache.read()).toBe("new-tok");
+  });
+
+  it("writes the scope alongside the token and expiry", () => {
+    const cache = createFileCache(cacheFile);
+    cache.write("new-tok", futureExpiry, "read:clients update:clients");
+
+    const written = JSON.parse(readFileSync(cacheFile, "utf-8"));
+    expect(written).toEqual({
+      access_token: "new-tok",
+      expires_at: futureExpiry,
+      scope: "read:clients update:clients",
+    });
+  });
+
+  it("omits scope from the written file when none is given", () => {
+    const cache = createFileCache(cacheFile);
+    cache.write("new-tok", futureExpiry);
+
+    const written = JSON.parse(readFileSync(cacheFile, "utf-8"));
+    expect(written).toEqual({ access_token: "new-tok", expires_at: futureExpiry });
   });
 
   it("clear makes a subsequent read return null", () => {

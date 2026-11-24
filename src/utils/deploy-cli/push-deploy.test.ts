@@ -4,7 +4,7 @@ import { deploy } from "auth0-deploy-cli";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getClientCredentialsToken } from "../../../packages/core/src/clientCredentials.js";
-import { createFileCache } from "../../scripts/utils/fileCache.js";
+import { createFileCache } from "../../../packages/core/src/fileCache.js";
 import { loadDeployConfig } from "../../scripts/utils/deployConfig.js";
 import { deployCliPush } from "./push-deploy.js";
 
@@ -12,7 +12,7 @@ vi.mock("auth0-deploy-cli", () => ({ deploy: vi.fn().mockResolvedValue(undefined
 vi.mock("../../../packages/core/src/clientCredentials.js", () => ({
   getClientCredentialsToken: vi.fn(),
 }));
-vi.mock("../../scripts/utils/fileCache.js", () => ({
+vi.mock("../../../packages/core/src/fileCache.js", () => ({
   createFileCache: vi.fn().mockReturnValue({}),
 }));
 vi.mock("../../scripts/utils/deployConfig.js", () => ({

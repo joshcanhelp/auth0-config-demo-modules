@@ -8,7 +8,7 @@ export interface TokenResponse {
 
 export interface TokenCache {
   read(): string | null;
-  write(accessToken: string, expiresAt: number): void;
+  write(accessToken: string, expiresAt: number, scope?: string): void;
   clear(): void;
 }
 
@@ -59,7 +59,8 @@ export async function getClientCredentialsToken(
 
   options?.cache?.write(
     data.access_token,
-    Date.now() + (data.expires_in - EXPIRY_BUFFER_SECONDS) * 1000
+    Date.now() + (data.expires_in - EXPIRY_BUFFER_SECONDS) * 1000,
+    data.scope
   );
 
   return data.access_token;

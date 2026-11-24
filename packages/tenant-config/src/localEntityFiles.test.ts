@@ -129,7 +129,7 @@ describe("readEntityRecord", () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
     await mkdir(join(dir, "actions", "My Action"), { recursive: true });
     await writeFile(
-      join(dir, "actions", "My Action.json"),
+      join(dir, "actions", "My Action", "metadata.json"),
       JSON.stringify({
         id: "abc123",
         name: "My Action",
@@ -156,7 +156,7 @@ describe("codeField sidecar round-trip", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("writes codeField's value to a sidecar file and the JSON holds a relative path", async () => {
+  it("writes metadata.json and code.js together in the record's own directory", async () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
 
     const filePath = await writeEntityRecord(dir, fakeActionEntity, {
@@ -165,6 +165,7 @@ describe("codeField sidecar round-trip", () => {
       code: "module.exports = () => {};",
     });
 
+    expect(filePath).toBe(join(dir, "actions", "My Action", "metadata.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({
       id: "abc123",
@@ -244,6 +245,23 @@ describe("confirmAndRemoveMissingRecord", () => {
     expect(result).toBe(false);
     await expect(access(join(dir, "clients", "Gone App.json"))).resolves.toBeUndefined();
   });
+
+  it("removes the whole record directory - metadata and code together - for a codeField entity", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "actions", "Gone Action"), { recursive: true });
+    await writeFile(join(dir, "actions", "Gone Action", "metadata.json"), "{}");
+    await writeFile(join(dir, "actions", "Gone Action", "code.js"), "");
+
+    const result = await confirmAndRemoveMissingRecord(
+      fakePrompts(true),
+      dir,
+      fakeActionEntity,
+      "Gone Action"
+    );
+
+    expect(result).toBe(true);
+    await expect(access(join(dir, "actions", "Gone Action"))).rejects.toThrow();
+  });
 });
 
 describe("localEntityNames", () => {
@@ -287,6 +305,15 @@ describe("localFileNames", () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
     expect(await localFileNames(dir, fakeEntity)).toEqual([]);
   });
+
+  it("lists subdirectory names, not .json files, for a codeField entity", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "actions", "My Action"), { recursive: true });
+    await writeFile(join(dir, "actions", "My Action", "metadata.json"), "{}");
+    await writeFile(join(dir, "actions", "My Action", "code.js"), "");
+
+    expect(await localFileNames(dir, fakeActionEntity)).toEqual(["My Action"]);
+  });
 });
 
 describe("localRecordsById", () => {
@@ -325,5 +352,18 @@ describe("localRecordsById", () => {
     );
 
     expect(await localRecordsById(dir, fakeEntity)).toEqual(new Map());
+  });
+
+  it("reads metadata.json out of each record's own directory for a codeField entity", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "actions", "My Action"), { recursive: true });
+    await writeFile(
+      join(dir, "actions", "My Action", "metadata.json"),
+      JSON.stringify({ id: "abc123", name: "My Action" })
+    );
+
+    expect(await localRecordsById(dir, fakeActionEntity)).toEqual(
+      new Map([["abc123", "My Action"]])
+    );
   });
 });

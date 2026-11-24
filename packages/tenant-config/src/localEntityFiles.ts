@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { type PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { ENTITY_REGISTRY, type EntityDefinition } from "./entityRegistry.js";
 import { sortKeysDeep } from "./sortKeysDeep.js";
@@ -7,11 +7,20 @@ import { sortKeysDeep } from "./sortKeysDeep.js";
 // Local-file I/O shared by both pull and push, so neither depends on the other - each builds on
 // this the same way.
 
-// Where entity.codeField's sidecar file lives for a given record, relative to tenantDir - a
-// fixed convention (<entity.name>/<baseFileName>/code.js), not whatever path happens to already
-// be written in the JSON (that's only read back on the way in - see readEntityRecord).
-function codeSidecarRelativePath(entity: EntityDefinition, baseFileName: string): string {
-  return `./${entity.name}/${baseFileName}/code.js`;
+// Where a record's own metadata file lives. A plain entity (clients) is a flat
+// <entity.name>/<baseFileName>.json; an entity with codeField set (actions, action-modules) gets
+// its own directory instead - <entity.name>/<baseFileName>/metadata.json - so the metadata and
+// its code sidecar live side by side as a self-contained unit, matching the convention
+// `generate`'s action handler's own *template* directories already use (metadata.json + code.js
+// together) - this just makes the real tenant output match that, instead of splitting the two.
+function metadataFilePath(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): string {
+  return entity.codeField
+    ? join(tenantDir, entity.name, baseFileName, "metadata.json")
+    : join(tenantDir, entity.name, `${baseFileName}.json`);
 }
 
 // A record's filename is set once, the first time it's written locally, and never changes after
@@ -22,27 +31,26 @@ function codeSidecarRelativePath(entity: EntityDefinition, baseFileName: string)
 // the field.
 //
 // When entity.codeField is set (actions, action-modules), that field's value is the Management
-// API's real inline source - too large and too code-like to want reviewing as a JSON string, and
-// that's not how it already lives on disk for these entities. It's written out to a sidecar
-// <entity>/<baseFileName>/code.js instead, with the JSON holding a relative path in its place -
-// matching the convention `generate`'s action handler and `validate`'s code checks already expect.
+// API's real inline source - too large and too code-like to want reviewing as a JSON string. It's
+// written out to a sidecar code.js next to metadata.json instead (same directory - see
+// metadataFilePath above), with the JSON holding a tenantDir-relative path in its place
+// (./<entity.name>/<baseFileName>/code.js) - this exact string format is unchanged from before,
+// so `validate`'s existing code-path resolution needs no changes, only where the metadata file
+// that contains it now lives.
 export async function writeEntityRecord(
   tenantDir: string,
   entity: EntityDefinition,
   record: Record<string, unknown>,
   previousBaseFileName?: string
 ): Promise<string> {
-  const dir = join(tenantDir, entity.name);
-  await mkdir(dir, { recursive: true });
   const baseFileName = previousBaseFileName ?? entity.fileName(record);
-  const filePath = join(dir, `${baseFileName}.json`);
+  const filePath = metadataFilePath(tenantDir, entity, baseFileName);
+  await mkdir(dirname(filePath), { recursive: true });
 
   let toWrite = record;
   if (entity.codeField && typeof record[entity.codeField] === "string") {
-    const relativePath = codeSidecarRelativePath(entity, baseFileName);
-    const sidecarPath = join(tenantDir, relativePath);
-    await mkdir(dirname(sidecarPath), { recursive: true });
-    await writeFile(sidecarPath, record[entity.codeField] as string);
+    const relativePath = `./${entity.name}/${baseFileName}/code.js`;
+    await writeFile(join(tenantDir, relativePath), record[entity.codeField] as string);
     toWrite = { ...record, [entity.codeField]: relativePath };
   }
 
@@ -57,14 +65,13 @@ export async function localRecordsById(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<Map<string, string>> {
-  const dir = join(tenantDir, entity.name);
   const byId = new Map<string, string>();
 
   for (const baseFileName of await localFileNames(tenantDir, entity)) {
     let record: Record<string, unknown>;
     try {
       record = JSON.parse(
-        await readFile(join(dir, `${baseFileName}.json`), "utf-8")
+        await readFile(metadataFilePath(tenantDir, entity, baseFileName), "utf-8")
       ) as Record<string, unknown>;
     } catch {
       continue; // not valid JSON - not a record we can key by id, leave it out
@@ -78,17 +85,16 @@ export async function localRecordsById(
 }
 
 // Resolves entity.codeField back to real inline source before returning, when set - whatever
-// relative path is actually written in the file (normally codeSidecarRelativePath's own
-// convention, but read literally rather than assumed, same as `validate`'s existing code-path
-// resolution), not recomputed from baseFileName. Every caller (push, import, pull's existing-file
-// check) gets a record ready to send straight to the Management API, never needing to know the
-// code field was ever anything but a plain string.
+// relative path is actually written in the file (read literally rather than recomputed, same as
+// `validate`'s existing code-path resolution), not assumed from baseFileName. Every caller (push,
+// import, pull's existing-file check) gets a record ready to send straight to the Management API,
+// never needing to know the code field was ever anything but a plain string.
 export async function readEntityRecord(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<Record<string, unknown>> {
-  const filePath = join(tenantDir, entity.name, `${baseFileName}.json`);
+  const filePath = metadataFilePath(tenantDir, entity, baseFileName);
   const record = JSON.parse(await readFile(filePath, "utf-8")) as Record<string, unknown>;
 
   if (entity.codeField && typeof record[entity.codeField] === "string") {
@@ -109,11 +115,21 @@ export async function confirmAndRemoveMissingRecord(
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<boolean> {
+  const label = entity.codeField
+    ? `${entity.name}/${baseFileName}/`
+    : `${entity.name}/${baseFileName}.json`;
   const confirmed = await prompts.confirm(
-    `"${entity.name}/${baseFileName}.json" no longer exists on the tenant - delete the local file?`
+    `"${label}" no longer exists on the tenant - delete the local file${entity.codeField ? "s" : ""}?`
   );
   if (confirmed) {
-    await unlink(join(tenantDir, entity.name, `${baseFileName}.json`));
+    if (entity.codeField) {
+      await rm(join(tenantDir, entity.name, baseFileName), {
+        recursive: true,
+        force: true,
+      });
+    } else {
+      await unlink(join(tenantDir, entity.name, `${baseFileName}.json`));
+    }
   }
   return confirmed;
 }
@@ -146,11 +162,18 @@ export async function localEntityNames(tenantDir: string): Promise<string[]> {
   );
 }
 
+// A codeField entity's records are subdirectories (<entity.name>/<baseFileName>/metadata.json),
+// not flat files, so the directory name itself is the baseFileName - nothing to strip.
 export async function localFileNames(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<string[]> {
-  const entries = await readFileNames(join(tenantDir, entity.name));
+  const dir = join(tenantDir, entity.name);
+  if (entity.codeField) {
+    return readSubdirectoryNames(dir);
+  }
+
+  const entries = await readFileNames(dir);
   return entries
     .filter((name) => name.endsWith(".json"))
     .map((name) => name.slice(0, -".json".length));

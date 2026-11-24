@@ -29,9 +29,14 @@ export function buildTriggers(tenantDir: string): boolean {
     return false;
   }
 
-  const localActions = readdirSync(actionsDir)
-    .filter((f) => f.endsWith(".json"))
-    .map((f) => JSON.parse(readFileSync(join(actionsDir, f), "utf-8")) as ActionJson);
+  const localActions = readdirSync(actionsDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(
+      (entry) =>
+        JSON.parse(
+          readFileSync(join(actionsDir, entry.name, "metadata.json"), "utf-8")
+        ) as ActionJson
+    );
   const localActionsByName = new Map(localActions.map((action) => [action.name, action]));
 
   const triggersJsonPath = join(tenantDir, "triggers", "triggers.json");

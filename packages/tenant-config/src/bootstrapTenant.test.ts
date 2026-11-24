@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { ExistingTenant } from "auth0-config-demo-modules/packages/core/src/index.js";
-import { assertWriteAccess, pickTenantName } from "./bootstrapTenant.js";
+import {
+  assertTokenHasWriteScope,
+  assertWriteAccess,
+  pickTenantName,
+} from "./bootstrapTenant.js";
 
 const tenants: ExistingTenant[] = [
   { name: "acme", env: {} },
   { name: "other", env: {} },
 ];
+
+function tokenWithScope(scope: string): string {
+  const payload = Buffer.from(JSON.stringify({ scope })).toString("base64url");
+  return `header.${payload}.signature`;
+}
 
 describe("pickTenantName", () => {
   it("returns the explicit name when it matches an existing tenant", () => {
@@ -44,6 +53,27 @@ describe("assertWriteAccess", () => {
     expect(() => assertWriteAccess("my-tenant", {})).toThrow(/invalid TENANT_TYPE/);
     expect(() => assertWriteAccess("my-tenant", { TENANT_TYPE: "bogus" })).toThrow(
       /invalid TENANT_TYPE/
+    );
+  });
+});
+
+describe("assertTokenHasWriteScope", () => {
+  it("does nothing when the token has a write scope", () => {
+    const token = tokenWithScope("read:clients update:clients");
+    expect(() => assertTokenHasWriteScope("my-tenant", token)).not.toThrow();
+  });
+
+  it("throws when the token only has read scopes", () => {
+    const token = tokenWithScope("read:clients read:grants");
+    expect(() => assertTokenHasWriteScope("my-tenant", token)).toThrow(
+      /only has read scopes/
+    );
+  });
+
+  it("throws when the token has no scope claim at all", () => {
+    const token = tokenWithScope("");
+    expect(() => assertTokenHasWriteScope("my-tenant", token)).toThrow(
+      /only has read scopes/
     );
   });
 });
