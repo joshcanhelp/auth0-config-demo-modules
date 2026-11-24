@@ -88,7 +88,7 @@ describe("selectTenant", () => {
     it("loads dotenv from the selected tenant's .env file", async () => {
       await selectTenant();
       expect(mockDotenvConfig).toHaveBeenCalledWith({
-        path: "./tenants/tenant-a/.env",
+        path: "tenants/tenant-a/.env",
         quiet: true,
       });
     });
@@ -177,7 +177,7 @@ describe("selectTenant", () => {
       process.argv = ["node", "script.ts", "--tenant", "tenant-a"];
       await selectTenant();
       expect(mockDotenvConfig).toHaveBeenCalledWith({
-        path: "./tenants/tenant-a/.env",
+        path: "tenants/tenant-a/.env",
         quiet: true,
       });
     });

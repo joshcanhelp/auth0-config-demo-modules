@@ -1,5 +1,56 @@
-# Actions Modules
+# Action Modules
 
-## Things to handle
+Reusable, versioned code libraries that Actions reference by name + version number - distinct from
+Actions themselves. One file per Management API endpoint, named after the operation
+(`get-action-module.ts`, `list-action-modules.ts`, ...), each a near-literal mirror of its docs
+page: https://auth0.com/docs/api/management/v2/actions
 
-- When an action module is updated it gets a new version number. This should be pulled down after deployment and updated on the module file. Need to think about whether it should be updated in the Actions themselves.
+See `../clients/README.md` and `../AGENTS.md` for the directory's general conventions (request
+builders, `index.ts`'s role, read/write-path field handling, scope checks, pagination, testing) -
+this file only covers what's different here.
+
+## What's different from a normal collection resource like clients
+
+- **Draft vs. published version is a real split, not just local-file bookkeeping.** `get`/`list`
+  return the module's current _draft_ (`code`, `dependencies`, `secrets`, plus
+  `all_changes_published`/`latest_version_number` describing the draft's relationship to what's
+  actually published). Publishing a draft as a new immutable version is a separate call -
+  `publish-action-module-version.ts`, `POST /actions/modules/:id/versions` - wired up as
+  `publishVersion()` in `index.ts`, with no equivalent in `clients/`. `create-action-module.ts` is
+  the one exception: the create call itself supports a `publish: true` flag to publish the first
+  version immediately, so a brand-new module doesn't need a separate `publishVersion()` call right
+  after.
+- **No live secret to strip on read.** `secrets` only ever returns `{ name, updated_at }` - the
+  value is write-only, never echoed back - so unlike `clients/exportFields.ts`, there's nothing
+  secret-shaped to exclude. `exportFields.ts` here only strips `latest_version` (a full duplicate
+  of the published version's code/dependencies/secrets, redundant with the draft's own top-level
+  fields). This hasn't been verified against a live call - see `../AGENTS.md`'s "Read-path field
+  handling" before trusting it fully.
+- **`list()`'s response is always the `{ modules, total, page, per_page }` envelope** - there's no
+  plain-array shape the way clients' `is_global`-filtered list has. `index.ts`'s `list()` unwraps
+  `.modules` from each page itself before handing items to `paginateAll` (which still only knows
+  about plain arrays, entity-agnostic as ever).
+- **A module can't be renamed after creation** - `update-action-module.ts` only ever accepts
+  `{ code, secrets, dependencies }`; `name` is stripped from a write body the same way read-only
+  fields are, not because it's read-only but because this call rejects it outright.
+
+## Known gap, not yet designed
+
+Publishing a new version bumps `latest_version_number` on the module, but doesn't touch any
+Action that references this module by `{ module_name, module_version_number }` - those references
+go stale until something explicitly reconciles them. The decision (confirmed with the user,
+2026-11-23): after a push publishes a new module version, referencing actions' `modules[]` entries
+should be bumped to the new version number and pushed too. That reconciliation is
+push-orchestration logic spanning two entities - it belongs in `packages/tenant-config`, once an
+`actions` entity exists there to reconcile, not in this directory (see `../AGENTS.md` on where
+that boundary sits). Not yet built.
+
+## Endpoints
+
+- `get-action-module.ts` - `GET /actions/modules/:id`
+- `list-action-modules.ts` - `GET /actions/modules` (single page; `index.ts`'s `list()` walks
+  every page and unwraps the envelope)
+- `create-action-module.ts` - `POST /actions/modules`
+- `update-action-module.ts` - `PATCH /actions/modules/:id`
+- `delete-action-module.ts` - `DELETE /actions/modules/:id`
+- `publish-action-module-version.ts` - `POST /actions/modules/:id/versions`

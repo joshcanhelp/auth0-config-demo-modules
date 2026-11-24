@@ -17,8 +17,8 @@ import { getClientCredentialsToken } from "../../packages/core/src/clientCredent
 import { withRetryOnInsufficientScope } from "../auth0/withRetryOnInsufficientScope.js";
 import { createFileCache } from "./utils/fileCache.js";
 import { selectPrompt } from "../../packages/core/src/selectPrompt.js";
-import { buildAppUrls } from "../../packages/app/src/updateClientUrls.js";
-import type { AppUrls } from "../../packages/app/src/updateClientUrls.js";
+import { buildAppUrls } from "../../packages/tenant-config/src/clientUrls.js";
+import type { AppUrls } from "../../packages/tenant-config/src/clientUrls.js";
 import { selectTenant } from "../../packages/core/src/selectTenant.js";
 import { deployCliPush } from "../utils/deploy-cli/push-deploy.js";
 import { loadDeployConfig } from "./utils/deployConfig.js";
@@ -132,10 +132,7 @@ function applyUrls(
       urls.logoutUrl
     ),
     ...(client.app_type !== "regular_web" && {
-      allowed_origins: addIfMissing(
-        (client.allowed_origins as string[]) ?? [],
-        urls.origin
-      ),
+      web_origins: addIfMissing((client.web_origins as string[]) ?? [], urls.origin),
     }),
   };
 }

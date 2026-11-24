@@ -1,8 +1,19 @@
+import process from "node:process";
 import { createManagementApiClient } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type {
   CreateClientParams,
   UpdateClientParams,
 } from "auth0-config-demo-modules/packages/core/src/management-api/clients/index.js";
+import type {
+  CreateActionModuleParams,
+  UpdateActionModuleParams,
+} from "auth0-config-demo-modules/packages/core/src/management-api/actions-modules/index.js";
+import type {
+  CreateActionParams,
+  UpdateActionParams,
+} from "auth0-config-demo-modules/packages/core/src/management-api/actions/index.js";
+import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
+import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
 export type Auth0ManagementApiClient = ReturnType<typeof createManagementApiClient>;
 
@@ -26,11 +37,23 @@ export interface EntityDefinition {
     id: string,
     body: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
+  // Optional: given a record immediately after `create`, returns it with any additional
+  // local-only logic applied (e.g. patching a client's callback/logout/origin URLs based on its
+  // app_type). `import` redeploys the result via `update` whenever this is defined, so no entity
+  // module needs to redeploy itself.
+  afterCreate?(record: Record<string, unknown>): Record<string, unknown>;
   // The field on a record that addresses it for a single `get`/`update` - also what --file pull
   // and push read back out of the file already on disk, and what `import` checks for to decide
   // whether a local file is new.
   identifierField: string;
-  // What a pulled record's local filename (without the .json extension) is based on.
+  // Optional: names a field (e.g. "code" for actions/action-modules) whose value is real inline
+  // source from the Management API, but lives on disk as a relative path to a sidecar file
+  // instead of inline - see localEntityFiles.ts's writeEntityRecord/readEntityRecord for where
+  // this is actually handled. Every other part of pull/push/import stays unaware this field is
+  // ever anything but a plain string.
+  codeField?: string;
+  // What a record's local filename (without the .json extension) is based on the first time it's
+  // written locally. Never re-run once a file exists for that record - see writeEntityRecord.
   fileName(record: Record<string, unknown>): string;
 }
 
@@ -41,7 +64,43 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     get: (api, id) => api.clients.get(id),
     create: (api, body) => api.clients.create(body as CreateClientParams),
     update: (api, id, body) => api.clients.update(id, body as UpdateClientParams),
+    afterCreate: (record) => {
+      const client = record as Auth0Client;
+      const withLocalUrls = applyAppUrlsToClient(client, resolveBaseUrl(process.env));
+      const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
+      return deployedUrl
+        ? applyAppUrlsToClient(withLocalUrls, deployedUrl)
+        : withLocalUrls;
+    },
     identifierField: "client_id",
+    fileName: (record) => String(record.name),
+  },
+  {
+    name: "action-modules",
+    list: (api) => api.actionModules.list(),
+    get: (api, id) => api.actionModules.get(id),
+    // Cast goes through `unknown` first - CreateActionModuleRequestContent/
+    // UpdateActionModuleRequestContent have required fields and no catch-all index signature, so
+    // (unlike CreateClientParams) TS won't allow a direct Record<string, unknown> cast. Same
+    // reasoning as management-api/actions-modules' own request builders.
+    create: (api, body) =>
+      api.actionModules.create(body as unknown as CreateActionModuleParams),
+    update: (api, id, body) =>
+      api.actionModules.update(id, body as unknown as UpdateActionModuleParams),
+    identifierField: "id",
+    codeField: "code",
+    fileName: (record) => String(record.name),
+  },
+  {
+    name: "actions",
+    list: (api) => api.actions.list(),
+    get: (api, id) => api.actions.get(id),
+    // Same cast-through-unknown reasoning as action-modules above.
+    create: (api, body) => api.actions.create(body as unknown as CreateActionParams),
+    update: (api, id, body) =>
+      api.actions.update(id, body as unknown as UpdateActionParams),
+    identifierField: "id",
+    codeField: "code",
     fileName: (record) => String(record.name),
   },
 ];

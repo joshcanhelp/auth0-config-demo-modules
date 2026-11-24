@@ -1,9 +1,8 @@
 import process from "node:process";
 import { readdirSync } from "node:fs";
 
-import dotenv from "dotenv";
-
 import { confirmPrompt, selectPrompt } from "./selectPrompt.js";
+import { loadTenantEnvFile } from "./tenantEnv.js";
 
 export interface TenantPaths {
   tenantDir: string;
@@ -84,7 +83,7 @@ export async function selectTenant(
   const tenantDir = `${TENANTS_DIR}/${tenantName}`;
   const envFile = `${tenantDir}/.env`;
 
-  dotenv.config({ path: envFile, quiet: true });
+  loadTenantEnvFile(tenantDir);
 
   const tenantType = requireTenantType
     ? resolveTenantType(true)

@@ -122,4 +122,65 @@ describe("buildTriggers", () => {
 
     expect(readTriggersJson()).toEqual({});
   });
+
+  function writeTriggersJson(
+    content: Record<string, Array<{ action_name: string; display_name: string }>>
+  ): void {
+    mkdirSync(join(testDir, "triggers"), { recursive: true });
+    writeFileSync(triggersJsonPath, JSON.stringify(content, null, 2) + "\n");
+  }
+
+  it("keeps an existing binding whose action isn't tracked locally at all", () => {
+    writeTriggersJson({
+      "post-login": [
+        { action_name: "Dashboard-Only Action", display_name: "Custom Name" },
+      ],
+    });
+
+    buildTriggers(testDir);
+
+    expect(readTriggersJson()["post-login"]).toEqual([
+      { action_name: "Dashboard-Only Action", display_name: "Custom Name" },
+    ]);
+  });
+
+  it("drops an existing binding once its local action is marked deployed: false", () => {
+    writeTriggersJson({
+      "post-login": [{ action_name: "My Action", display_name: "My Action" }],
+    });
+    writeAction("My Action", "post-login", false);
+
+    buildTriggers(testDir);
+
+    expect(readTriggersJson()["post-login"] ?? []).toEqual([]);
+  });
+
+  it("keeps an existing binding whose local action is still deployed", () => {
+    writeTriggersJson({
+      "post-login": [{ action_name: "My Action", display_name: "My Action" }],
+    });
+    writeAction("My Action", "post-login", true);
+
+    buildTriggers(testDir);
+
+    expect(readTriggersJson()["post-login"]).toEqual([
+      { action_name: "My Action", display_name: "My Action" },
+    ]);
+  });
+
+  it("adds a newly deployed local action alongside a preserved unmanaged binding", () => {
+    writeTriggersJson({
+      "post-login": [
+        { action_name: "Dashboard-Only Action", display_name: "Dashboard-Only Action" },
+      ],
+    });
+    writeAction("New Action", "post-login", true);
+
+    buildTriggers(testDir);
+
+    expect(readTriggersJson()["post-login"]).toEqual([
+      { action_name: "Dashboard-Only Action", display_name: "Dashboard-Only Action" },
+      { action_name: "New Action", display_name: "New Action" },
+    ]);
+  });
 });

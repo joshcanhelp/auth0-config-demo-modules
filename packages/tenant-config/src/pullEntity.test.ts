@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
@@ -72,6 +72,24 @@ describe("pullEntity", () => {
 
     expect(result.staleFiles).toEqual([]);
   });
+
+  it("keeps an existing record at its current filename even though its name has changed remotely", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    await mkdir(join(dir, "clients"), { recursive: true });
+    await writeFile(
+      join(dir, "clients", "Old Name.json"),
+      JSON.stringify({ client_id: "abc123", name: "Old Name" })
+    );
+
+    const result = await pullEntity(fakeApi, dir, fakeEntity);
+
+    expect(result.pulled).toContain(join(dir, "clients", "Old Name.json"));
+    await expect(access(join(dir, "clients", "My App.json"))).rejects.toThrow();
+    const written = JSON.parse(
+      await readFile(join(dir, "clients", "Old Name.json"), "utf-8")
+    );
+    expect(written).toEqual({ client_id: "abc123", name: "My App" });
+  });
 });
 
 describe("pullSingleFile", () => {
@@ -96,7 +114,7 @@ describe("pullSingleFile", () => {
     expect(written).toEqual({ client_id: "abc123", name: "My App" });
   });
 
-  it("writes to the record's current name if it changed since the last pull", async () => {
+  it("keeps the existing filename even if the record's name changed since the last pull", async () => {
     dir = await mkdtemp(join(tmpdir(), "pull-test-"));
     await mkdir(join(dir, "clients"), { recursive: true });
     await writeFile(
@@ -106,7 +124,9 @@ describe("pullSingleFile", () => {
 
     const filePath = await pullSingleFile(fakeApi, dir, fakeEntity, "Old Name");
 
-    expect(filePath).toBe(join(dir, "clients", "My App.json"));
+    expect(filePath).toBe(join(dir, "clients", "Old Name.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ client_id: "abc123", name: "My App" });
   });
 
   it("throws when the existing file has no value for identifierField", async () => {

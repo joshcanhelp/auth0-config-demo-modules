@@ -5,6 +5,8 @@
 import { createManagementApiClient as createCoreClient } from "./api-client.js";
 import type { ManagementApiClient, ManagementApiClientOptions } from "./api-client.js";
 import { createClientsNamespace } from "./clients/index.js";
+import { createActionModulesNamespace } from "./actions-modules/index.js";
+import { createActionsNamespace } from "./actions/index.js";
 
 export { ManagementApiError } from "./api-client.js";
 export type {
@@ -19,5 +21,7 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
   return {
     ...core,
     clients: createClientsNamespace(core),
+    actionModules: createActionModulesNamespace(core),
+    actions: createActionsNamespace(core),
   };
 }

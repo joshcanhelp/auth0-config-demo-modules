@@ -62,6 +62,17 @@ describe("pushSingleFile", () => {
       /is missing "client_id".*use import/
     );
   });
+
+  it("keeps the file at its current name even when the record's own name field differs", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "Renamed App" });
+
+    const filePath = await pushSingleFile(fakeApi, dir, fakeEntity, "My App");
+
+    expect(filePath).toBe(join(dir, "clients", "My App.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ client_id: "abc123", name: "Renamed App", updated: true });
+  });
 });
 
 describe("pushEntity", () => {
@@ -169,6 +180,31 @@ describe("importSingleFile", () => {
     await expect(
       importSingleFile(fakeApi, dir, fakeEntity, "Existing App")
     ).rejects.toThrow(/already has "client_id".*use push/);
+  });
+
+  it("redeploys through update when the entity defines afterCreate", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New App", { name: "New App" });
+
+    const entityWithAfterCreate: EntityDefinition = {
+      ...fakeEntity,
+      afterCreate: (record) => ({ ...record, callbacks: ["http://localhost:3000"] }),
+    };
+
+    const filePath = await importSingleFile(
+      fakeApi,
+      dir,
+      entityWithAfterCreate,
+      "New App"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      name: "New App",
+      client_id: "created-New App",
+      callbacks: ["http://localhost:3000"],
+      updated: true,
+    });
   });
 });
 

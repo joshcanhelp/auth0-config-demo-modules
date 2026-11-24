@@ -88,9 +88,11 @@ export async function findNewLocalFiles(
 }
 
 // Creates the one record a local file represents - the file must NOT already have an
-// identifierField (an existing record needs push instead, not import). Reads the file again
-// after writing the create response back to it, same as every other local-file write, so the
-// result always reflects what the tenant actually has, not just what was sent.
+// identifierField (an existing record needs push instead, not import). When the entity defines
+// afterCreate (e.g. clients patching in callback/logout/origin URLs), the created record is
+// redeployed with those applied before anything is written locally, so the file on disk always
+// matches what's live on the tenant.
+
 export async function importSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -104,7 +106,15 @@ export async function importSingleFile(
       `existing record, so use push to update it, not import.`
   );
   const created = await entity.create(api, record);
-  return writeEntityRecord(tenantDir, entity, created, baseFileName);
+
+  if (!entity.afterCreate) {
+    return writeEntityRecord(tenantDir, entity, created, baseFileName);
+  }
+
+  const withExtras = entity.afterCreate(created);
+  const id = created[entity.identifierField] as string;
+  const deployed = await entity.update(api, id, withExtras);
+  return writeEntityRecord(tenantDir, entity, deployed, baseFileName);
 }
 
 // Imports every new local file for this entity, one at a time (not in parallel) - each creation
