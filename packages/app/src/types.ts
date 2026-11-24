@@ -17,7 +17,7 @@ export type Auth0Client = Omit<
       | "token_endpoint_auth_method"
       | "callbacks"
       | "allowed_logout_urls"
-      | "allowed_origins"
+      | "web_origins"
     >
   >,
   "app_type" | "token_endpoint_auth_method"

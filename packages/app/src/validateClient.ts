@@ -15,7 +15,7 @@ const REQUIRED_INTERACTIVE_FIELDS: (keyof Auth0Client)[] = [
   "allowed_logout_urls",
 ];
 
-const REQUIRED_SPA_FIELDS: (keyof Auth0Client)[] = ["allowed_origins"];
+const REQUIRED_SPA_FIELDS: (keyof Auth0Client)[] = ["web_origins"];
 
 export function validateClient(
   client: Auth0Client,
@@ -71,8 +71,8 @@ export function validateClient(
     if (client.allowed_logout_urls?.length > 0) {
       errors.push("non_interactive app_type must not have allowed_logout_urls");
     }
-    if (client.allowed_origins?.length > 0) {
-      errors.push("non_interactive app_type must not have allowed_origins");
+    if (client.web_origins?.length > 0) {
+      errors.push("non_interactive app_type must not have web_origins");
     }
 
     if (client.client_id) {
@@ -94,8 +94,8 @@ export function validateClient(
   }
 
   if (client.app_type === "regular_web") {
-    if (client.allowed_origins?.length > 0) {
-      errors.push("regular_web app_type must not have allowed_origins");
+    if (client.web_origins?.length > 0) {
+      errors.push("regular_web app_type must not have web_origins");
     }
 
     if (client.token_endpoint_auth_method !== "client_secret_post") {
