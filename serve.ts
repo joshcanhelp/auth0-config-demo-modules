@@ -12,8 +12,8 @@ import {
   handleSessionTransfer,
   renderClientPage,
   renderCallbackPage,
-  resolveBaseUrl,
 } from "auth0-config-demo-modules/packages/app/src/index.js";
+import { resolveBaseUrl } from "auth0-config-demo-modules/packages/tenant-config/src/clientUrls.js";
 
 const { tenantDir } = await selectTenant({ requireTenantType: false });
 

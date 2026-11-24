@@ -14,10 +14,13 @@ import {
   type TokenCache,
   type SchemaField,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
+import {
+  missingAppUrls,
+  resolveBaseUrl,
+} from "auth0-config-demo-modules/packages/tenant-config/src/clientUrls.js";
 import { createClientMiddleware } from "./clientMiddleware.js";
 import { createM2mClientMiddleware } from "./m2mClientMiddleware.js";
 import { readClients } from "./readClients.js";
-import { resolveBaseUrl, updateAllClientUrls } from "./updateClientUrls.js";
 import { validateClient } from "./validateClient.js";
 import { Auth0Client } from "./types.js";
 import { readTenantConfig } from "./readTenantConfig.js";
@@ -53,21 +56,24 @@ export async function createApp(tenantDir: string) {
   const TENANT_DIR = path.join(projectRoot, tenantDir);
   const tenantConfig = readTenantConfig(TENANT_DIR, process.env);
   const baseUrl = resolveBaseUrl(process.env);
-
   const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
-  const localUrlsChanged = updateAllClientUrls(TENANT_DIR, baseUrl);
-  const deployedUrlsChanged = deployedUrl
-    ? updateAllClientUrls(TENANT_DIR, deployedUrl)
-    : false;
-
-  if (localUrlsChanged || deployedUrlsChanged) {
-    console.warn(
-      `Warning: tenant config was updated with URLs for ${baseUrl}. Deploy the config before starting the app.`
-    );
-  }
 
   for (const client of readClients(TENANT_DIR)) {
-    const errors = validateClient(client, process.env);
+    // Hidden from the demo entirely - validateClient already skips it internally, but
+    // missingAppUrls doesn't know about hide_from_demo, so it's checked once here instead.
+    if (client.client_metadata?.hide_from_demo === "true") {
+      continue;
+    }
+
+    const errors = [
+      ...validateClient(client, process.env),
+      ...missingAppUrls(client, baseUrl).map((url) => `Missing ${url} for ${baseUrl}`),
+      ...(deployedUrl
+        ? missingAppUrls(client, deployedUrl).map(
+            (url) => `Missing ${url} for ${deployedUrl}`
+          )
+        : []),
+    ];
     if (errors.length > 0) {
       console.warn(`Warning: invalid client "${client.name}" (${client.client_id}):`);
       errors.forEach((e) => console.warn(`  - ${e}`));

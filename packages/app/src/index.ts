@@ -14,4 +14,3 @@ export { handleStoreIdToken } from "./routes/store-id-token/handler.js";
 export { handleSessionTransfer } from "./routes/session-transfer/handler.js";
 export { renderClientPage } from "./routes/client/handler.js";
 export { renderCallbackPage } from "./routes/callback/handler.js";
-export { resolveBaseUrl } from "./updateClientUrls.js";

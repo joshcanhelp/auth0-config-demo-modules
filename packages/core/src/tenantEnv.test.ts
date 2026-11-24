@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   isTenantConfigured,
   listTenantDirectories,
+  loadTenantEnvFile,
   parseEnvValue,
   readTenantEnv,
   setEnvValue,
@@ -104,6 +105,39 @@ describe("readTenantEnv / writeTenantEnvValue", () => {
       TENANT_TYPE: "PULL",
       TENANT_DOMAIN: "my-tenant.us.auth0.com",
     });
+  });
+});
+
+describe("loadTenantEnvFile", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+    delete process.env.PORT;
+    delete process.env.DEPLOYED_APP_URL;
+  });
+
+  it("loads every value from the tenant's .env file into process.env", async () => {
+    dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
+    await writeFile(
+      join(dir, ".env"),
+      'PORT=7387\nDEPLOYED_APP_URL="https://example.com"\n'
+    );
+
+    loadTenantEnvFile(dir);
+
+    expect(process.env.PORT).toBe("7387");
+    expect(process.env.DEPLOYED_APP_URL).toBe("https://example.com");
+  });
+
+  it("doesn't override a value already set in process.env", async () => {
+    dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
+    await writeFile(join(dir, ".env"), "PORT=7387\n");
+    process.env.PORT = "9999";
+
+    loadTenantEnvFile(dir);
+
+    expect(process.env.PORT).toBe("9999");
   });
 });
 

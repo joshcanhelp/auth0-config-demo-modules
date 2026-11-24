@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
 import { renderSessionTransferPage } from "./render.js";
-import { resolveBaseUrl } from "../../updateClientUrls.js";
+import { resolveBaseUrl } from "auth0-config-demo-modules/packages/tenant-config/src/clientUrls.js";
 
 // The actor's client id lives in the session (set alongside auth0IdToken in
 // renderCallbackPage) - targetInitiateLoginUri and clientSecret both follow

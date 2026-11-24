@@ -5,6 +5,7 @@ import {
   getClientCredentialsToken,
   isTenantType,
   listTenantDirectories,
+  loadTenantEnvFile,
   PromptSession,
   readTenantEnv,
   type ExistingTenant,
@@ -98,6 +99,11 @@ export async function bootstrapTenant(
     prompts,
     explicitName
   );
+  // Loads the whole .env file into process.env - not just the TENANT_* /M2M_* keys readTenantEnv
+  // parses below - so anything downstream that reads an env var directly (e.g. clients'
+  // afterCreate hook reading PORT/DEPLOYED_APP_URL to build callback URLs) sees this tenant's
+  // values instead of falling back to a default.
+  loadTenantEnvFile(tenantDir);
   const env = await readTenantEnv(tenantDir);
   assert(env.TENANT_DOMAIN, `tenants/${tenantName}/.env is missing TENANT_DOMAIN`);
   assert(env.M2M_CLIENT_ID, `tenants/${tenantName}/.env is missing M2M_CLIENT_ID`);
