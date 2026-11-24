@@ -9,10 +9,8 @@ const actionsDir = join(testDir, "actions");
 const triggersJsonPath = join(testDir, "triggers", "triggers.json");
 
 function writeAction(name: string, triggerId: string, deployed: boolean = true): void {
-  const dir = join(actionsDir, name);
-  mkdirSync(dir, { recursive: true });
   writeFileSync(
-    join(dir, "metadata.json"),
+    join(actionsDir, `${name}.json`),
     JSON.stringify({
       name,
       deployed,
