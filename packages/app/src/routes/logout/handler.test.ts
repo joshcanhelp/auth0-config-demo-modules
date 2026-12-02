@@ -55,13 +55,13 @@ beforeEach(() => {
 describe("handleLogout", () => {
   it("destroys the session", async () => {
     const { req, res, session } = makeReqRes();
-    await handleLogout({ request: req as never, response: res as never, env: {} });
+    await handleLogout({ request: req as never, response: res as never });
     expect(session.destroy).toHaveBeenCalled();
   });
 
   it("sends a page with the Auth0 logout URL in config", async () => {
     const { req, res } = makeReqRes();
-    await handleLogout({ request: req as never, response: res as never, env: {} });
+    await handleLogout({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).toContain("logout-config");
     expect(html).toContain("example.auth0.com/v2/logout");
@@ -70,7 +70,7 @@ describe("handleLogout", () => {
 
   it("inlines the logout script", async () => {
     const { req, res } = makeReqRes();
-    await handleLogout({ request: req as never, response: res as never, env: {} });
+    await handleLogout({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).toContain("/* logout script */");
   });
@@ -78,14 +78,14 @@ describe("handleLogout", () => {
   it("includes the client_id in the logout URL when one is stored in session", async () => {
     const { req, res, session } = makeReqRes();
     session.auth0ClientId = "abc123";
-    await handleLogout({ request: req as never, response: res as never, env: {} });
+    await handleLogout({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).toContain("client_id=abc123");
   });
 
   it("omits the client_id when none is stored in session", async () => {
     const { req, res } = makeReqRes();
-    await handleLogout({ request: req as never, response: res as never, env: {} });
+    await handleLogout({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).not.toContain("client_id");
   });

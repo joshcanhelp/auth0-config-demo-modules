@@ -28,7 +28,7 @@ beforeEach(() => {
 describe("handleErrorPage", () => {
   it("responds with 400 status", async () => {
     const { req, res } = makeReqRes({ error: "access_denied" });
-    await handleErrorPage({ request: req as never, response: res as never, env: {} });
+    await handleErrorPage({ request: req as never, response: res as never });
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
@@ -37,7 +37,7 @@ describe("handleErrorPage", () => {
       error: "access_denied",
       error_description: "User did not authorize the request",
     });
-    await handleErrorPage({ request: req as never, response: res as never, env: {} });
+    await handleErrorPage({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).toContain("access_denied");
     expect(html).toContain("User did not authorize the request");
@@ -45,7 +45,7 @@ describe("handleErrorPage", () => {
 
   it("renders the tracking ID when present", async () => {
     const { req, res } = makeReqRes({ error: "server_error", tracking: "abc123" });
-    await handleErrorPage({ request: req as never, response: res as never, env: {} });
+    await handleErrorPage({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).toContain("abc123");
     expect(html).toContain("Tracking ID");
@@ -53,7 +53,7 @@ describe("handleErrorPage", () => {
 
   it("omits rows for absent parameters", async () => {
     const { req, res } = makeReqRes({ error: "access_denied" });
-    await handleErrorPage({ request: req as never, response: res as never, env: {} });
+    await handleErrorPage({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
     expect(html).not.toContain("Tracking ID");
     expect(html).not.toContain("Connection");

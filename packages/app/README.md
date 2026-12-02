@@ -4,23 +4,38 @@ The Express demo app's supporting code: `createApp()`, every route handler, and 
 renderer. A project wires these into its own `serve.ts` and runs it directly (`tsx serve.ts` /
 `npm start`).
 
-## `createApp(tenantDir)`
+## `createApp()`
 
-Builds the Express app for one tenant directory - session, static files, locals, and
-tenant-aware client middleware - and registers two routes that never vary across demos: `/` (the
-client list) and `/error-page`. Returns:
+Builds the Express app - session, static files, locals, and tenant-aware client middleware - and
+registers three routes that never vary across demos: `/` (the client list), `/error-page`, and
+`/admin`. Returns:
 
 | Key                           | What it is                                                       |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `app`                         | The Express app                                                  |
-| `TENANT_DIR`                  | Resolved absolute path to the tenant directory                   |
-| `baseUrl`                     | This app's own base URL, from `.env` / `DEPLOYED_APP_URL`        |
-| `tenantUserSchema`            | The tenant's parsed `user-schema.ts`, or `null`                  |
-| `tenantUserSchemaFields`      | Flattened fields from that schema, ready to render as a form     |
 | `anyClientMiddleware`         | Looks up `:clientId` into `res.locals.client`, 404s if not found |
 | `loginableClientMiddleware`   | Same, restricted to clients configured for login                 |
 | `createUsersClientMiddleware` | M2M-authenticates for the `create:users` grant                   |
 | `readUsersClientMiddleware`   | M2M-authenticates for the `read:users` grant                     |
+
+### Tenant selection
+
+`createApp()` manages the active tenant itself, in memory, for the life of the process:
+
+- At startup, `--tenant <name>` (parsed the same way the CLI tooling does) sets the initial active
+  tenant, matched against a directory under `./tenants`. With no flag, the process starts with no
+  tenant active.
+- `GET /admin` and `POST /admin` - unprotected, and not linked from anywhere else - list every
+  tenant directory and let you switch the active one at any time, including after startup.
+- Until a tenant is active, every route other than `/admin` redirects there. This is the state
+  right after a restart with no `--tenant` flag.
+- Switching tenants re-reads that tenant's config from disk (clients, grants, `.auth0vant.json`'s
+  `domain`, `_static`, etc.) and merges its `.env` into `process.env` without overwriting values
+  already set there - so process-level settings (`PORT`, `SESSION_SECRET`, `DEPLOYED_APP_URL`,
+  `TRUST_PROXY`) loaded at startup are never disturbed by a later switch, while per-tenant secrets
+  (`CLIENT_ID_<id>_SECRET`, ...) for the newly active tenant become available.
+- There is no persistence: a restart always comes back up with no tenant active (or whatever
+  `--tenant` specifies), never whatever was last selected via `/admin`.
 
 ## Route handlers and page renderers
 
@@ -41,7 +56,7 @@ import {
   // ...
 } from "auth0-config-demo-modules/packages/app/src/index.js";
 
-const { app, loginableClientMiddleware /* ... */ } = await createApp(tenantDir);
+const { app, loginableClientMiddleware /* ... */ } = await createApp();
 
 app.get("/login/:clientId", loginableClientMiddleware, (request, response) => {
   return handleLoginRedirect({ request, response, env: process.env });

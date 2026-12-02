@@ -13,13 +13,11 @@ const dir = dirname(fileURLToPath(import.meta.url));
 export async function handleLogout({
   request,
   response,
-  env,
 }: {
   request: Request;
   response: Response;
-  env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const loginDomain = request.session.loginDomain ?? tenantConfig.loginDomain;
   const clientId = request.session.auth0ClientId;
 

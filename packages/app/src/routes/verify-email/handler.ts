@@ -86,7 +86,7 @@ export async function handleVerifyEmail({
   response: Response;
   env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const client = response.locals.client!;
   const auth0Domain = response.locals.auth0Domain;
 

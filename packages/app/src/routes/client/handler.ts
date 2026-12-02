@@ -277,7 +277,7 @@ export async function renderClientPage({
   response: Response;
   env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const connections = readConnections(response.locals.tenantDataDir);
 
   if (response.locals.client!.app_type === "non_interactive") {

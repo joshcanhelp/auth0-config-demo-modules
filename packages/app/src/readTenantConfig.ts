@@ -1,19 +1,18 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { Management } from "auth0";
 
+import { loadTenantConfigFile } from "auth0-config-demo-modules/packages/tenant-config/src/tenantConfigFile.js";
 import type { TenantConfig } from "./types.js";
 
 type CustomDomain = Management.CustomDomain;
 
-export function readTenantConfig(
-  tenantDir: string,
-  env: NodeJS.ProcessEnv
-): TenantConfig {
-  const tenantDomain = env.TENANT_DOMAIN;
-  if (!tenantDomain) {
-    throw new Error("TENANT_DOMAIN environment variable is required");
+export function readTenantConfig(tenantDir: string): TenantConfig {
+  const fileConfig = loadTenantConfigFile(tenantDir, dirname(tenantDir));
+  const tenantDomain = fileConfig.domain;
+  if (typeof tenantDomain !== "string" || tenantDomain === "") {
+    throw new Error(`"domain" is required in ${join(tenantDir, ".auth0vant.json")}`);
   }
 
   const { customDomains, defaultCustomDomain } = readCustomDomains(tenantDir);

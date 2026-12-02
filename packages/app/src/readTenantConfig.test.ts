@@ -6,6 +6,13 @@ import { readTenantConfig } from "./readTenantConfig.js";
 
 const testDir = "./test-tenant-readconfig";
 
+function writeTenantConfigFile(domain: string | undefined) {
+  writeFileSync(
+    join(testDir, ".auth0vant.json"),
+    JSON.stringify(domain === undefined ? {} : { domain })
+  );
+}
+
 beforeEach(() => {
   mkdirSync(join(testDir, "custom-domains"), { recursive: true });
 });
@@ -15,12 +22,18 @@ afterEach(() => {
 });
 
 describe("readTenantConfig", () => {
-  it("throws if TENANT_DOMAIN is missing", () => {
-    expect(() => readTenantConfig(testDir, {})).toThrow("TENANT_DOMAIN");
+  it("throws if .auth0vant.json has no domain", () => {
+    expect(() => readTenantConfig(testDir)).toThrow("domain");
+  });
+
+  it("throws if .auth0vant.json domain is blank", () => {
+    writeTenantConfigFile("");
+    expect(() => readTenantConfig(testDir)).toThrow("domain");
   });
 
   it("uses tenantDomain as loginDomain when no custom domains file exists", () => {
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    writeTenantConfigFile("test.us.auth0.com");
+    const config = readTenantConfig(testDir);
 
     expect(config.tenantDomain).toBe("test.us.auth0.com");
     expect(config.loginDomain).toBe("test.us.auth0.com");
@@ -28,6 +41,7 @@ describe("readTenantConfig", () => {
   });
 
   it("uses tenantDomain as loginDomain when no primary ready custom domain exists", () => {
+    writeTenantConfigFile("test.us.auth0.com");
     writeFileSync(
       join(testDir, "custom-domains", "custom-domains.json"),
       JSON.stringify([
@@ -35,36 +49,39 @@ describe("readTenantConfig", () => {
       ])
     );
 
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    const config = readTenantConfig(testDir);
 
     expect(config.loginDomain).toBe("test.us.auth0.com");
     expect(config.customDomains).toEqual([]);
   });
 
   it("uses friendly_name from tenant.json when present", () => {
+    writeTenantConfigFile("test.us.auth0.com");
     writeFileSync(
       join(testDir, "tenant.json"),
       JSON.stringify({ friendly_name: "My Tenant" })
     );
 
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    const config = readTenantConfig(testDir);
 
     expect(config.friendlyName).toBe("My Tenant");
   });
 
   it("falls back to tenantDomain when tenant.json has no friendly_name", () => {
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    writeTenantConfigFile("test.us.auth0.com");
+    const config = readTenantConfig(testDir);
 
     expect(config.friendlyName).toBe("test.us.auth0.com");
   });
 
   it("uses custom domain as loginDomain when primary and ready", () => {
+    writeTenantConfigFile("test.us.auth0.com");
     writeFileSync(
       join(testDir, "custom-domains", "custom-domains.json"),
       JSON.stringify([{ domain: "login.example.com", is_default: true, status: "ready" }])
     );
 
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    const config = readTenantConfig(testDir);
 
     expect(config.tenantDomain).toBe("test.us.auth0.com");
     expect(config.loginDomain).toBe("login.example.com");
@@ -72,6 +89,7 @@ describe("readTenantConfig", () => {
   });
 
   it("returns all ready custom domains with default first", () => {
+    writeTenantConfigFile("test.us.auth0.com");
     writeFileSync(
       join(testDir, "custom-domains", "custom-domains.json"),
       JSON.stringify([
@@ -85,7 +103,7 @@ describe("readTenantConfig", () => {
       ])
     );
 
-    const config = readTenantConfig(testDir, { TENANT_DOMAIN: "test.us.auth0.com" });
+    const config = readTenantConfig(testDir);
 
     expect(config.loginDomain).toBe("login.example.com");
     expect(config.customDomains).toEqual(["login.example.com", "login2.example.com"]);

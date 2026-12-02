@@ -18,14 +18,15 @@ declare module "express-serve-static-core" {
 }
 
 export function createM2mClientMiddleware(
-  TENANT_DIR: string,
+  getTenantDir: () => string,
   tenantUserSchema: UserSchemaDef | null,
   getManagementTokenCache: (clientId: string) => TokenCache,
   requiredScope: string
 ): RequestHandler {
   return async (req, res, next) => {
     const client = res.locals.client as Auth0Client;
-    const tenantConfig = readTenantConfig(TENANT_DIR, process.env);
+    const TENANT_DIR = getTenantDir();
+    const tenantConfig = readTenantConfig(TENANT_DIR);
 
     const grants = readGrants(TENANT_DIR);
     if (!clientHasScope(grants, client.client_id, requiredScope)) {

@@ -1,4 +1,3 @@
-import { selectTenant } from "auth0-config-demo-modules/packages/core/src/index.js";
 import {
   createApp,
   handleChangePasswordEmail,
@@ -15,15 +14,13 @@ import {
 } from "auth0-config-demo-modules/packages/app/src/index.js";
 import { resolveBaseUrl } from "auth0-config-demo-modules/packages/tenant-config/src/clientUrls.js";
 
-const { tenantDir } = await selectTenant({ requireTenantType: false });
-
 const {
   app,
   anyClientMiddleware,
   loginableClientMiddleware,
   createUsersClientMiddleware,
   readUsersClientMiddleware,
-} = await createApp(tenantDir);
+} = await createApp();
 
 app.get("/client/:clientId", anyClientMiddleware, (request, response) => {
   return renderClientPage({ request, response, env: process.env });
@@ -66,7 +63,7 @@ app.get("/login/:clientId", loginableClientMiddleware, (request, response) => {
 });
 
 app.get("/logout", (request, response) => {
-  return handleLogout({ request, response, env: process.env });
+  return handleLogout({ request, response });
 });
 
 app.get("/callback/:clientId", loginableClientMiddleware, async (request, response) => {
@@ -82,7 +79,7 @@ app.post(
   anyClientMiddleware,
   createUsersClientMiddleware,
   async (request, response) => {
-    return handleCreateUser({ request, response, env: process.env });
+    return handleCreateUser({ request, response });
   }
 );
 
@@ -91,7 +88,7 @@ app.post(
   anyClientMiddleware,
   readUsersClientMiddleware,
   async (request, response) => {
-    return handleSearchUsers({ request, response, env: process.env });
+    return handleSearchUsers({ request, response });
   }
 );
 

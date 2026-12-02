@@ -8,17 +8,15 @@ import type { TenantUserBody } from "../../types.js";
 export async function handleCreateUser({
   request,
   response,
-  env,
   postCreateAction,
 }: {
   request: Request;
   response: Response;
-  env: NodeJS.ProcessEnv;
   postCreateAction?: (newUser: Record<string, unknown>) => Promise<void>;
 }) {
   const api = response.locals.managementApi!;
   const clientId = response.locals.client!.client_id;
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
 
   const sendError = async (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);

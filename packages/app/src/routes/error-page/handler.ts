@@ -12,13 +12,11 @@ const dir = dirname(fileURLToPath(import.meta.url));
 export async function handleErrorPage({
   request,
   response,
-  env,
 }: {
   request: Request;
   response: Response;
-  env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const { error, error_description, tracking, client_id, connection, lang } =
     request.query as Record<string, string | undefined>;
 

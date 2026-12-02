@@ -25,7 +25,6 @@ export async function handleSessionTransfer({
   return renderSessionTransferPage({
     request,
     response,
-    env,
     config: {
       subjectTokenType,
       clientSecret: clientId ? env[`CLIENT_ID_${clientId}_SECRET`] : undefined,

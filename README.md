@@ -24,7 +24,7 @@ AUTH0_LOG="debug"
 
 ## Commands
 
-All commands that interact with a tenant prompt for tenant selection unless `--tenant <name>` is passed. The flag matches the tenant directory name exactly (e.g. `--tenant my-tenant` matches `tenants/my-tenant`). If only one tenant directory exists, selection is skipped automatically. Every tenant's `.env` must set `TENANT_TYPE` to `PUSH` or `PULL` for commands that export from or import to a tenant (`export`, `import`, `watch`). `validate`, `generate`, and `report` only read local files (and, for `generate`, write new ones), so none of them requires `TENANT_TYPE`. Serving the app (`serve.ts`) does not require `TENANT_TYPE`.
+All CLI commands that interact with a tenant prompt for tenant selection unless `--tenant <name>` is passed. The flag matches the tenant directory name exactly (e.g. `--tenant my-tenant` matches `tenants/my-tenant`). If only one tenant directory exists, selection is skipped automatically. Every tenant's `.env` must set `TENANT_TYPE` to `PUSH` or `PULL` for commands that export from or import to a tenant (`export`, `import`, `watch`). `validate`, `generate`, and `report` only read local files (and, for `generate`, write new ones), so none of them requires `TENANT_TYPE`. Serving the app (`serve.ts`) does not require `TENANT_TYPE`, doesn't prompt, and isn't limited to one tenant for its whole run - see below.
 
 ### Skipping entities
 
@@ -88,11 +88,19 @@ npm run watch -- --tenant <name>
 
 ### `npm run start`
 
-Starts the local Express server (defined in `serve.ts`). Configure the port via `PORT` in the tenant's `.env` file.
+Starts the local Express server (defined in `serve.ts`). Configure the port via `PORT` in the
+tenant's `.env` file.
 
 ```
-npm run start
+npm run start -- --tenant <name>
 ```
+
+`--tenant <name>` sets the tenant active for this run; omit it to start with no tenant active.
+Unlike the CLI commands above, this never prompts and isn't fixed to one tenant for the process's
+whole lifetime: `GET`/`POST /admin` - unprotected, unlinked from anywhere else - lists every tenant
+directory and switches the active one at any time, in memory only (lost on restart). Until a
+tenant is active, every other route redirects to `/admin`. See `packages/app`'s README for how
+`createApp()` manages this.
 
 ### Token utility
 

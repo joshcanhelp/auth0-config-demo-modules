@@ -18,7 +18,7 @@ export interface TenantPathsWithOptionalType {
 
 const TENANTS_DIR = "./tenants";
 
-function parseTenantFlag(): string | undefined {
+export function parseTenantFlag(): string | undefined {
   const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--tenant" && args[i + 1]) return args[i + 1];

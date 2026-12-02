@@ -23,15 +23,13 @@ const dir = dirname(fileURLToPath(import.meta.url));
 export async function renderSessionTransferPage({
   request,
   response,
-  env,
   config,
 }: {
   request: Request;
   response: Response;
-  env: NodeJS.ProcessEnv;
   config: SessionTransferConfig;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const renderError = async (status: number, message: string) => {
     const body = await renderLiquidFile(join(dir, "render.liquid"), {
       title: PAGE_TITLE,

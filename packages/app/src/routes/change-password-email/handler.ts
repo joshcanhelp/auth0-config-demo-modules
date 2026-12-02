@@ -20,7 +20,7 @@ export async function handleChangePasswordEmail({
   response: Response;
   env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const client = response.locals.client!;
   const loginMethod = detectLoginMethod(client, env);
   const connections = readConnections(response.locals.tenantDataDir);

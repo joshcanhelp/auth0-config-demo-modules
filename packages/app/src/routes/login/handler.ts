@@ -22,7 +22,7 @@ export async function handleLoginRedirect({
   env: NodeJS.ProcessEnv;
 }) {
   const client = response.locals.client!;
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const { connection, extra_params, login_domain, session_transfer_token, organization } =
     request.query as Record<string, string>;
 

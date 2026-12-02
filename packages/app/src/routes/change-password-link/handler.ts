@@ -91,7 +91,7 @@ export async function handleChangePasswordLink({
   response: Response;
   env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const client = response.locals.client!;
   const loginMethod = detectLoginMethod(client, env);
   const auth0Domain = response.locals.auth0Domain;

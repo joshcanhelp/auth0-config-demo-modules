@@ -39,7 +39,7 @@ export async function renderCallbackPage({
   env: NodeJS.ProcessEnv;
   sessionDelegationIdTokenClaim?: string;
 }) {
-  const tenantConfig = readTenantConfig(response.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const client = response.locals.client!;
   const pageData = { clientName: client.name, clientId: client.client_id };
 

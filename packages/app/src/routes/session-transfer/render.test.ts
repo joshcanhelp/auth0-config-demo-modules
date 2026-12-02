@@ -61,7 +61,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -75,7 +74,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -92,7 +90,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -110,7 +107,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -134,7 +130,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -157,7 +152,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config: { ...config, audience: "urn:custom:audience" },
     });
 
@@ -176,7 +170,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 
@@ -193,7 +186,6 @@ describe("renderSessionTransferPage", () => {
     await renderSessionTransferPage({
       request: request as never,
       response: response as never,
-      env: {},
       config,
     });
 

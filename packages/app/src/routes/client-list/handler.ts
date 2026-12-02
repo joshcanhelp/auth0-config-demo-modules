@@ -18,7 +18,7 @@ export async function renderClientListPage({
   response: Response;
   env: NodeJS.ProcessEnv;
 }) {
-  const tenantConfig = readTenantConfig(res.locals.tenantDataDir, env);
+  const tenantConfig = readTenantConfig(res.locals.tenantDataDir);
   const clients: Auth0Client[] = readClients(res.locals.tenantDataDir);
   const clientRows = clients
     .filter((client) => client.client_metadata?.hide_from_demo !== "true")
