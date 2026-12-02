@@ -2,20 +2,9 @@
 
 This file contains project-specific instructions for AI agents working on this repository. Please acknowledge that you've read this when we start a session.
 
-## Project Context
+## Project structure
 
-The application being built here will be used to build and deploy proof-of-concept development for CIAM systems built on Auth0. We want to be able to work in Auth0 config in this directory, deploy that config to a demo tenant in a safe, non-destructive way, and have an application use that config at runtime to build out application functionality.
-
-There will be a thin serve.ts that pulls in functionality from modules/app to read the config, run validation, then display a list of applications with functionality. Apps that allow login will provide that functionality using the grants they are configured for. The idea is that most/all of the functional code is in a module that can be re-used across demos. Eventually, this will just be tenant config and the app definition with the modules being loaded from NPM or GitHub.
-
-Assume, for now, that the tenant configuration is manually added to this repo and deployed with the app definition. We'll create a new project for each client and start the tenant config from scratch.
-
-## Architecture Notes
-
-- `createApp.ts` sets up the Express app, session, and shared middleware. All startup validation logs warnings but does not exit.
-- `clientMiddleware` sets `res.locals.client` and `res.locals.authenticationApi`. Only the client lookup is in a try/catch (404); downstream errors propagate to the Express error handler.
-- `createAuthenticationApi` asserts `domain` and `clientId` at construction time - tests that exercise `clientMiddleware` must set `res.locals.auth0Domain`.
-- The error handler in `createApp.ts` is currently registered before routes, which means it won't catch async route errors in Express 5. It should be moved after routes are registered.
+Separate and shared components are in `packages/*` and may have their own `README.md` and `AGENTS.md` which should augment or supercede what's in here.
 
 ## Development Workflow
 
@@ -69,3 +58,9 @@ Follow this checklist **in order** after implementing or modifying code:
 
 6. **Update documentation**
    - Update `README.md` if user-facing tasks have changed
+
+## Documentation
+
+- If the user-facing API of the project changes, look for documents to update and ask if they should be changed
+- When writing documentation for users, keep it concise and direct.
+- Never mention that things work differently than before or how things work now; simply describe what needs to be described. The exception would be any kind of migration guide, project update, or other time-related documents.
