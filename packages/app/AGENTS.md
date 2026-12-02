@@ -7,7 +7,7 @@ There is a thin `serve.ts` in every client project that pulls in functionality f
 ## Architecture Notes
 
 - `serve.ts` should be very thin but allow customization to be passed to the different routes. This file is expected to be different across client projects.
-- 
+-
 - `createApp.ts` sets up the Express app, session, and shared middleware. All startup validation logs warnings but does not exit.
 - `clientMiddleware` sets `res.locals.client` and `res.locals.authenticationApi`. Only the client lookup is in a try/catch (404); downstream errors propagate to the Express error handler.
 - `createAuthenticationApi` asserts `domain` and `clientId` at construction time - tests that exercise `clientMiddleware` must set `res.locals.auth0Domain`.

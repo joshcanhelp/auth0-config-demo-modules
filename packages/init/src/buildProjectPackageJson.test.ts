@@ -16,6 +16,7 @@ const rootPackageJson = {
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "eslint": "^9.0.0",
+    "eslint-plugin-security": "^4.2.1",
   },
 };
 
@@ -36,6 +37,9 @@ describe("buildProjectPackageJson", () => {
       "@tsconfig/node22": "^22.0.5",
       "tsx": "^4.0.0",
       "eslint": "^9.0.0",
+      "eslint-plugin-security": "^4.2.1",
+      "jest": "^30.5.2",
+      "@auth0/actions": "^0.37.0",
     });
     expect(result.type).toBe("module");
     expect(result.scripts).toEqual({
@@ -43,6 +47,7 @@ describe("buildProjectPackageJson", () => {
       "init": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts init",
       "pull": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts pull",
       "push": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts push",
+      "test": "jest",
       "modules:local":
         "npm install auth0-config-demo-modules@file:../auth0-config-demo-modules",
       "modules:remote":

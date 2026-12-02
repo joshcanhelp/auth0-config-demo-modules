@@ -19,6 +19,7 @@ const DEV_DEPENDENCY_KEYS = [
   // So the generated eslint.config.js (buildProjectEslintConfig.ts) actually has something
   // to run with - `npx eslint .` or an editor's ESLint extension.
   "eslint",
+  "eslint-plugin-security",
 ];
 
 // Update if this repo ever moves to a different GitHub owner/org.
@@ -41,6 +42,8 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       "init": `tsx node_modules/${MODULE_NAME}/bin/demo.ts init`,
       "pull": `tsx node_modules/${MODULE_NAME}/bin/demo.ts pull`,
       "push": `tsx node_modules/${MODULE_NAME}/bin/demo.ts push`,
+      // Runs the generated jest.config.js's Action and database connection script smoke tests.
+      "test": "jest",
       // Switches which auth0-config-demo-modules this project runs against, with no
       // release/version/publish step either way. "local" (the default below) is a sibling
       // checkout, for developing against local edits to it. "remote" installs from its main
@@ -60,6 +63,15 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       // where @types/node only ever comes in transitively) - a scaffolded project is a separate
       // npm install and needs it directly.
       "@types/node": "^26.0.0",
+      // Likewise not one of this repo's own dependencies - no Action/database connection script
+      // smoke tests exist at the repo root to run it against - but the generated jest.config.js
+      // needs it directly to run a scaffolded project's own tenants/<tenant>/actions/ and
+      // tenants/<tenant>/database-connections/ tests.
+      "jest": "^30.5.2",
+      // Auth0's own official per-trigger Action types and test harness (getDefaultArguments(),
+      // loadAction()) - still tagged "beta" upstream, so its API may shift between versions. See
+      // packages/tenant-config/README.md for the trigger-id-to-subpath table.
+      "@auth0/actions": "^0.37.0",
       ...pick(rootPackageJson.devDependencies, DEV_DEPENDENCY_KEYS),
     },
   };

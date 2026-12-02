@@ -23,6 +23,41 @@ reference, and stripped independently on the way back out by `create-client.ts`/
 instead - which also strip whatever else the API itself rejects on write (`client_id`, `encrypted`,
 ...). A real local record was used to verify this live before trusting either list was complete.
 
+`src/testUtils/databaseScriptTestUtils.cjs` holds the mock-building helpers a scaffolded
+project's own database connection script smoke tests are written against (`loadScript`/
+`runScript`/`createMockRequest`) - plain CommonJS, not TypeScript, since those tests run under
+Jest rather than tsx. `demo init` wires a scaffolded project's `jest.config.js` to run them; see
+`packages/init/README.md`.
+
+Action smoke tests use Auth0's own official `@auth0/actions` package instead (also a devDependency
+`demo init` adds) - each trigger's `test` subpath exports `getDefaultArguments()` (a realistic
+`event`/`api` pair for that trigger) and `loadAction(filename, modules?)` (compiles the real
+`code.js` in a vm and runs it via `.execute("onExecutePostLogin", event, api)`, handling an
+Action's own `require("actions:<module-name>")` through an explicit `modules: [{ name, filename }]`
+array - no custom Jest resolver needed). Still tagged "beta" upstream, so its API may shift
+between versions.
+
+An action's own `supported_triggers[0].id`/`.version` (in its `tenants/<tenant>/actions/<name>.json`)
+is exactly the trigger/version segment of the subpath to import:
+
+| `supported_triggers[].id`       | version | import from                                            |
+| ------------------------------- | ------- | ------------------------------------------------------ |
+| `post-login`                    | `v3`    | `@auth0/actions/post-login/v3/test`                    |
+| `post-user-registration`        | `v2`    | `@auth0/actions/post-user-registration/v2/test`        |
+| `pre-user-registration`         | `v2`    | `@auth0/actions/pre-user-registration/v2/test`         |
+| `post-change-password`          | `v2`    | `@auth0/actions/post-change-password/v2/test`          |
+| `password-reset-post-challenge` | `v1`    | `@auth0/actions/password-reset-post-challenge/v1/test` |
+| `send-phone-message`            | `v2`    | `@auth0/actions/send-phone-message/v2/test`            |
+| `custom-email-provider`         | `v1`    | `@auth0/actions/custom-email-provider/v1/test`         |
+| `custom-phone-provider`         | `v1`    | `@auth0/actions/custom-phone-provider/v1/test`         |
+| `custom-token-exchange`         | `v1`    | `@auth0/actions/custom-token-exchange/v1/test`         |
+| `credentials-exchange`          | `v2`    | `@auth0/actions/credentials-exchange/v2/test`          |
+| `event-stream`                  | `v1`    | `@auth0/actions/event-stream/v1/test`                  |
+
+Only each trigger's newest version ships a `test` subpath (e.g. `post-login/v1`/`v2` have type-only
+exports, no runtime harness) - an older action should be upgraded to the version listed above to
+get a working smoke test.
+
 `tenantConfigFile.ts` is this package's one place for per-tenant tool config outside of the
 entities themselves: a `.auth0vant.json` file, read from both `tenants/<tenant>/` and `tenants/`
 (the shared one, for every tenant) and merged - tenant keys override the shared file's matching

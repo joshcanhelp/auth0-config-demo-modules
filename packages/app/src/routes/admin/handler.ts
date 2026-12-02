@@ -29,15 +29,13 @@ export async function handleAdminSwitch({
 }) {
   const tenant = (request.body as Record<string, string>).tenant;
   if (!tenant || !tenantNames.includes(tenant)) {
-    response
-      .status(400)
-      .send(
-        renderAdminPage({
-          tenantNames,
-          currentTenantName,
-          error: `Unknown tenant "${tenant}".`,
-        })
-      );
+    response.status(400).send(
+      renderAdminPage({
+        tenantNames,
+        currentTenantName,
+        error: `Unknown tenant "${tenant}".`,
+      })
+    );
     return;
   }
 

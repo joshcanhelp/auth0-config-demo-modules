@@ -42,6 +42,7 @@
     "@types/node": "^26.6.6",
     "auth0-deploy-cli": "github:joshcanhelp/auth0-deploy-cli#josh-main",
     "eslint": "^9.0.0",
+    "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-unused-imports": "^4.4.1",
     "prettier": "^3.0.0",
     "tsx": "^4.23.15",

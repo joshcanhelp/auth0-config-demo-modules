@@ -1,15 +1,30 @@
 import { ESLint, type Linter } from "eslint";
+import security from "eslint-plugin-security";
 import globals from "globals";
+
+// Only the eslint-plugin-security rules with a low false-positive rate for this code are
+// enabled - detect-object-injection and detect-possible-timing-attacks flag normal code
+// about as often as real issues, so they're left out rather than turning this into noise
+// that gets ignored.
+export const SECURITY_RULES: Linter.RulesRecord = {
+  "security/detect-unsafe-regex": "error",
+  "security/detect-eval-with-expression": "error",
+  "security/detect-pseudoRandomBytes": "error",
+  "security/detect-bidi-characters": "error",
+  "security/detect-invisible-characters": "error",
+};
 
 // Action and custom DB scripts run in Auth0's own sandboxed Node.js runtime, not in this
 // repo's own TypeScript/browser code - so they get a dedicated, minimal rule set instead of
 // reusing eslint.config.js at the repo root. Rules are limited to likely-bug correctness
-// checks (undefined references, dead code, duplicate keys, etc.), not style - a false
-// positive here reads as a tool bug, not a lint opinion someone can configure away.
+// checks (undefined references, dead code, duplicate keys, etc.) plus the security rules
+// above - not style - a false positive here reads as a tool bug, not a lint opinion someone
+// can configure away.
 // Exported (not just used locally) so `demo init` can generate a project's eslint.config.js
 // from this exact same source instead of hand-copying a second list that could drift from
 // what `demo validate` actually checks - see packages/init/src/buildProjectEslintConfig.ts.
 export const RULES: Linter.RulesRecord = {
+  ...SECURITY_RULES,
   "no-undef": "error",
   "no-unused-vars": ["error", { args: "none", varsIgnorePattern: "^_" }],
   "no-redeclare": "error",
@@ -74,6 +89,7 @@ export interface ScriptLintIssue {
 
 function buildConfig(extraGlobals: Record<string, "readonly"> = {}): Linter.Config {
   return {
+    plugins: { security },
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",
