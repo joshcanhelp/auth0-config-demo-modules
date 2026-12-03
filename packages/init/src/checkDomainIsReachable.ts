@@ -14,7 +14,8 @@ export async function checkDomainIsReachable(domain: string): Promise<void> {
     response = await fetch(url);
   } catch (err) {
     throw new Error(
-      `Could not reach "${domain}": ${err instanceof Error ? err.message : String(err)}`
+      `Could not reach "${domain}": ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
     );
   }
 

@@ -1,20 +1,23 @@
 {
 	"folders": [
-		{
-			"path": "."
-		},
-		{
-			"path": "../aid-demo-discounttire"
-		},
-		{
-			"path": "../aid-demo-petsmart"
-		},
-		{
-			"path": "../aid-demo-trading-tech"
-		},
-		{
-			"path": "../aid-demo-twia"
-		}
-	],
+    {
+      "path": ".",
+    },
+    {
+      "path": "../aid-demo-discounttire",
+    },
+    {
+      "path": "../aid-demo-petsmart",
+    },
+    {
+      "path": "../aid-demo-trading-tech",
+    },
+    {
+      "path": "../aid-demo-twia",
+    },
+    {
+      "path": "../apivant-demo-tenant",
+    },
+  ],
 	"settings": {}
 }

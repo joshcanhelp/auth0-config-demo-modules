@@ -42,6 +42,7 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       "init": `tsx node_modules/${MODULE_NAME}/bin/demo.ts init`,
       "pull": `tsx node_modules/${MODULE_NAME}/bin/demo.ts pull`,
       "push": `tsx node_modules/${MODULE_NAME}/bin/demo.ts push`,
+      "watch": `tsx node_modules/${MODULE_NAME}/bin/demo.ts watch`,
       // Runs the generated jest.config.js's Action and database connection script smoke tests.
       "test": "jest",
       // Switches which auth0-config-demo-modules this project runs against, with no

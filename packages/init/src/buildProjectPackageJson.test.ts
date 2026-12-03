@@ -47,6 +47,7 @@ describe("buildProjectPackageJson", () => {
       "init": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts init",
       "pull": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts pull",
       "push": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts push",
+      "watch": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts watch",
       "test": "jest",
       "modules:local":
         "npm install auth0-config-demo-modules@file:../auth0-config-demo-modules",

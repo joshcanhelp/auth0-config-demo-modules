@@ -38,7 +38,7 @@ never overwrites a project file that already exists.
 
 In the project folder:
 
-- `package.json` - dependencies, plus scripts: `start`, `init`, `pull`, `push`, `test`,
+- `package.json` - dependencies, plus scripts: `start`, `init`, `pull`, `push`, `watch`, `test`,
   `modules:local`, `modules:remote`, `build:deploy`, `start:deploy`
 - `serve.ts` - the app's entry point
 - `eslint.config.js` - lint rules for this project's Action and database connection scripts
