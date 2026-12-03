@@ -17,13 +17,14 @@ import {
 } from "../localEntityFiles.js";
 import { pullEntity, pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, pushSingleFile } from "../pushEntity.js";
-import { sortKeysDeep } from "../sortKeysDeep.js";
+import { recordsAreEqual } from "../sortKeysDeep.js";
 import { LEVEL_COLOR } from "../validate/utils/levels.js";
 import { runValidate } from "../validate/runValidate.js";
 import {
   filterWarningFindings,
   validateChangedRecord,
 } from "../validateChangedRecord.js";
+import { baseFileNameFromWatchEvent } from "../watchEventFileName.js";
 import { resolveWatchTargets, type WatchTarget } from "../watchTargets.js";
 
 interface WatchOptions {
@@ -51,14 +52,13 @@ function pendingKey(entity: EntityDefinition, baseFileName: string): string {
   return `${entity.name}/${baseFileName}`;
 }
 
-// Deep-equal, independent of key order - used to tell a real edit apart from a re-save that
-// didn't actually change anything (an editor resave, a format-on-save, or our own deploy writing
-// the server's response back, which always bumps at least `updated_at`).
-function recordsAreEqual(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>
-): boolean {
-  return JSON.stringify(sortKeysDeep(a)) === JSON.stringify(sortKeysDeep(b));
+// Matches the actual on-disk path for a flat entity (clients/My App.json) and the record's own
+// directory for a codeField entity (actions/my-action), whose single record is really two files
+// (metadata.json + code.js) - see baseFileNameFromWatchEvent below.
+function recordLabel(entity: EntityDefinition, baseFileName: string): string {
+  return entity.codeField
+    ? `${entity.name}/${baseFileName}`
+    : `${entity.name}/${baseFileName}.json`;
 }
 
 // Reads every file about to be watched before the first fs event can possibly arrive, so the
@@ -246,7 +246,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     } catch {
       printInfo(
         prompts,
-        `"${entity.name}/${baseFileName}.json" no longer exists - skipping.`
+        `"${recordLabel(entity, baseFileName)}" no longer exists - skipping.`
       );
       return;
     }
@@ -264,7 +264,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       if (findings && findings.length > 0) {
         printInfo(
           prompts,
-          `Validation findings for "${entity.name}/${baseFileName}.json":`
+          `Validation findings for "${recordLabel(entity, baseFileName)}":`
         );
         for (const finding of findings) {
           prompts.print(
@@ -276,10 +276,10 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
 
         if (options.confirm) {
           const proceed = await prompts.confirm(
-            `"${entity.name}/${baseFileName}.json" has validation findings above - deploy anyway?`
+            `"${recordLabel(entity, baseFileName)}" has validation findings above - deploy anyway?`
           );
           if (!proceed) {
-            printInfo(prompts, `Skipped "${entity.name}/${baseFileName}.json".`);
+            printInfo(prompts, `Skipped "${recordLabel(entity, baseFileName)}".`);
             return;
           }
         }
@@ -305,7 +305,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       // manual retry from the menu) gets another chance, instead of the whole session crashing.
       printIssue(
         prompts,
-        `Deploy failed for "${entity.name}/${baseFileName}.json": ${String(err)}`
+        `Deploy failed for "${recordLabel(entity, baseFileName)}": ${String(err)}`
       );
     }
   }
@@ -326,7 +326,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
           if (autoDeploy) {
             printInfo(
               prompts,
-              `"${entity.name}/${baseFileName}.json" changed - deploying...`
+              `"${recordLabel(entity, baseFileName)}" changed - deploying...`
             );
             await deployOne({ entity, baseFileName });
             return;
@@ -334,7 +334,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
           pending.set(key, { entity, baseFileName });
           printInfo(
             prompts,
-            `"${entity.name}/${baseFileName}.json" changed - queued (${pending.size} pending).`
+            `"${recordLabel(entity, baseFileName)}" changed - queued (${pending.size} pending).`
           );
         })();
       }, DEBOUNCE_MS)
@@ -344,12 +344,19 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   await seedLastKnownContent(tenantDir, targets, lastKnownContent);
 
   const watchers: FSWatcher[] = targets.map((target) =>
-    watch(join(tenantDir, target.entity.name), (_event, filename) => {
-      if (!filename || !filename.endsWith(".json")) return;
-      const baseFileName = filename.slice(0, -".json".length);
-      if (target.fileNames && !target.fileNames.has(baseFileName)) return;
-      scheduleChange(target.entity, baseFileName);
-    })
+    // recursive: true is a no-op for a flat entity (no subdirectories to miss) and required for
+    // a codeField entity, whose metadata.json/code.js live one directory down from here.
+    watch(
+      join(tenantDir, target.entity.name),
+      { recursive: true },
+      (_event, filename) => {
+        if (!filename) return;
+        const baseFileName = baseFileNameFromWatchEvent(target.entity, filename);
+        if (!baseFileName) return;
+        if (target.fileNames && !target.fileNames.has(baseFileName)) return;
+        scheduleChange(target.entity, baseFileName);
+      }
+    )
   );
 
   async function deployPending(): Promise<void> {

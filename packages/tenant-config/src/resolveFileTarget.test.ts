@@ -22,7 +22,33 @@ describe("resolveFileTarget", () => {
         `${TENANTS_ROOT}/my-tenant/clients/nested/My App.json`,
         TENANTS_ROOT
       )
-    ).toThrow(/tenants\/<tenant>\/<entity>\/<file>\.json/);
+    ).toThrow(/metadata\.json or code\.js/);
+  });
+
+  it("resolves a codeField entity's nested metadata.json", () => {
+    expect(
+      resolveFileTarget(
+        `${TENANTS_ROOT}/my-tenant/actions/post-login/metadata.json`,
+        TENANTS_ROOT
+      )
+    ).toEqual({
+      tenantName: "my-tenant",
+      entityName: "actions",
+      baseFileName: "post-login",
+    });
+  });
+
+  it("resolves a codeField entity's nested code.js sidecar", () => {
+    expect(
+      resolveFileTarget(
+        `${TENANTS_ROOT}/my-tenant/actions/post-login/code.js`,
+        TENANTS_ROOT
+      )
+    ).toEqual({
+      tenantName: "my-tenant",
+      entityName: "actions",
+      baseFileName: "post-login",
+    });
   });
 
   it("throws when the path is outside the tenants root", () => {

@@ -16,3 +16,14 @@ export function sortKeysDeep(value: unknown): unknown {
   }
   return value;
 }
+
+// Deep-equal, independent of key order - used to tell a real edit apart from a re-save that
+// didn't actually change anything (an editor resave, a format-on-save, a local fix that turned
+// out to be a no-op, or our own deploy writing the server's response back, which always bumps at
+// least `updated_at`).
+export function recordsAreEqual(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+): boolean {
+  return JSON.stringify(sortKeysDeep(a)) === JSON.stringify(sortKeysDeep(b));
+}

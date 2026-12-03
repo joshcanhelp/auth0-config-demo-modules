@@ -9,6 +9,12 @@ export interface FileTarget {
   baseFileName: string;
 }
 
+// An entity with a codeField (actions, action-modules) stores a record one directory deeper -
+// <entity>/<baseFileName>/metadata.json, with its code alongside as a sidecar code.js - see
+// localEntityFiles.ts's metadataFilePath. Either file inside that directory names the same
+// record.
+const NESTED_LEAF_FILE_NAMES = new Set(["metadata.json", "code.js"]);
+
 // Takes absolute paths so the caller (which already knows the cwd/tenants root) owns resolving
 // a --file flag's value - this just works out which tenant/entity/file that path refers to.
 export function resolveFileTarget(
@@ -18,12 +24,25 @@ export function resolveFileTarget(
   const relativePath = relative(absoluteTenantsRoot, absoluteFilePath);
   const segments = relativePath.split(sep);
   assert(
-    segments.length === 3 && !segments.includes(".."),
+    (segments.length === 3 || segments.length === 4) && !segments.includes(".."),
     `--file must point to a file directly inside a tenant's entity directory ` +
-      `(tenants/<tenant>/<entity>/<file>.json) - got "${absoluteFilePath}"`
+      `(tenants/<tenant>/<entity>/<file>.json, or tenants/<tenant>/<entity>/<file>/metadata.json ` +
+      `or code.js for an entity whose code lives in its own sidecar file) - ` +
+      `got "${absoluteFilePath}"`
   );
 
-  const [tenantName, entityName, fileName] = segments;
+  const [tenantName, entityName] = segments;
+
+  if (segments.length === 4) {
+    const [, , baseFileName, leafFileName] = segments;
+    assert(
+      NESTED_LEAF_FILE_NAMES.has(leafFileName),
+      `--file must point to a metadata.json or code.js file - got "${leafFileName}"`
+    );
+    return { tenantName, entityName, baseFileName };
+  }
+
+  const [, , fileName] = segments;
   assert(
     fileName.endsWith(".json"),
     `--file must point to a .json file - got "${fileName}"`
