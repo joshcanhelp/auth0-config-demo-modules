@@ -8,6 +8,8 @@ const rootPackageJson = {
     "zod": "^4.4.3",
     "dotenv": "^17.4.2",
     "some-other-dep": "^1.0.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-security": "^4.2.1",
   },
   devDependencies: {
     "@types/express": "^5.0.6",
@@ -15,8 +17,6 @@ const rootPackageJson = {
     "@tsconfig/node22": "^22.0.5",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
-    "eslint": "^9.0.0",
-    "eslint-plugin-security": "^4.2.1",
   },
 };
 

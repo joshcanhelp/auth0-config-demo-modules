@@ -18,9 +18,7 @@ describe("writeTenantConfigValue", () => {
   it("creates .auth0vant.json when it doesn't exist yet", async () => {
     await writeTenantConfigValue(testDir, "domain", "test.us.auth0.com");
 
-    const written = JSON.parse(
-      readFileSync(join(testDir, ".auth0vant.json"), "utf-8")
-    );
+    const written = JSON.parse(readFileSync(join(testDir, ".auth0vant.json"), "utf-8"));
     expect(written).toEqual({ domain: "test.us.auth0.com" });
   });
 
@@ -32,9 +30,7 @@ describe("writeTenantConfigValue", () => {
 
     await writeTenantConfigValue(testDir, "domain", "test.us.auth0.com");
 
-    const written = JSON.parse(
-      readFileSync(join(testDir, ".auth0vant.json"), "utf-8")
-    );
+    const written = JSON.parse(readFileSync(join(testDir, ".auth0vant.json"), "utf-8"));
     expect(written).toEqual({
       validate: { skipCodes: ["a"] },
       domain: "test.us.auth0.com",
@@ -49,9 +45,7 @@ describe("writeTenantConfigValue", () => {
 
     await writeTenantConfigValue(testDir, "domain", "new.us.auth0.com");
 
-    const written = JSON.parse(
-      readFileSync(join(testDir, ".auth0vant.json"), "utf-8")
-    );
+    const written = JSON.parse(readFileSync(join(testDir, ".auth0vant.json"), "utf-8"));
     expect(written).toEqual({ domain: "new.us.auth0.com" });
   });
 });

@@ -16,11 +16,11 @@ const DEV_DEPENDENCY_KEYS = [
   "@types/express-session",
   "@tsconfig/node22",
   "tsx",
-  // So the generated eslint.config.js (buildProjectEslintConfig.ts) actually has something
-  // to run with - `npx eslint .` or an editor's ESLint extension.
-  "eslint",
-  "eslint-plugin-security",
 ];
+// So the generated eslint.config.js (buildProjectEslintConfig.ts) actually has something
+// to run with - `npx eslint .` or an editor's ESLint extension. These are this repo's own
+// runtime dependencies (not devDependencies), since `demo validate` uses them as libraries.
+const ESLINT_DEV_DEPENDENCY_KEYS = ["eslint", "eslint-plugin-security"];
 
 // Update if this repo ever moves to a different GitHub owner/org.
 const GITHUB_MODULE = `github:joshcanhelp/${MODULE_NAME}#main`;
@@ -73,6 +73,7 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       // packages/tenant-config/README.md for the trigger-id-to-subpath table.
       "@auth0/actions": "^0.37.0",
       ...pick(rootPackageJson.devDependencies, DEV_DEPENDENCY_KEYS),
+      ...pick(rootPackageJson.dependencies, ESLINT_DEV_DEPENDENCY_KEYS),
     },
   };
   return JSON.stringify(packageJson, null, 2) + "\n";

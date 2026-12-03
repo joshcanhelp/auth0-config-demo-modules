@@ -65,7 +65,12 @@ async function runGenerate(
   } else if (type === "Client") {
     await handleClient(templateDir, tenantDir, prompts);
   } else if (type === "Grant") {
-    await handleGrant(templateDir, tenantDir, resolveTenantDomain(tenantDir) ?? "", prompts);
+    await handleGrant(
+      templateDir,
+      tenantDir,
+      resolveTenantDomain(tenantDir) ?? "",
+      prompts
+    );
   } else if (type === "Token Exchange") {
     await handleTokenExchangeProfile(templateDir, tenantDir, prompts);
   } else {
