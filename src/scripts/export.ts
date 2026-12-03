@@ -9,6 +9,7 @@ import { withRetryOnInsufficientScope } from "../auth0/withRetryOnInsufficientSc
 import { createFileCache } from "../../packages/core/src/fileCache.js";
 import { confirmPrompt, selectPrompt } from "../../packages/core/src/selectPrompt.js";
 import { selectTenant } from "../../packages/core/src/selectTenant.js";
+import { resolveTenantDomain } from "../../packages/tenant-config/src/resolveTenantDomain.js";
 import { loadDeployConfig } from "./utils/deployConfig.js";
 import { DIR_TO_ASSET_TYPE } from "./utils/assetDirectories.js";
 
@@ -22,10 +23,14 @@ const tenantFlagUsed = process.argv.some(
 
 const { tenantDir: outputdir } = await selectTenant();
 
-const { TENANT_DOMAIN, M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
+const { M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
+const TENANT_DOMAIN = resolveTenantDomain(outputdir);
 
 if (!TENANT_DOMAIN || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
-  console.error("Missing required environment variables. Please check your .env file.");
+  console.error(
+    "Missing required environment variables, or no domain could be resolved for this " +
+      "tenant (checked resource-servers/ and .auth0vant.json). Please check your .env file."
+  );
   process.exit(1);
 }
 

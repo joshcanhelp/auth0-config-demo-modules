@@ -20,6 +20,7 @@ import { selectPrompt } from "../../packages/core/src/selectPrompt.js";
 import { buildAppUrls } from "../../packages/tenant-config/src/clientUrls.js";
 import type { AppUrls } from "../../packages/tenant-config/src/clientUrls.js";
 import { selectTenant } from "../../packages/core/src/selectTenant.js";
+import { resolveTenantDomain } from "../../packages/tenant-config/src/resolveTenantDomain.js";
 import { deployCliPush } from "../utils/deploy-cli/push-deploy.js";
 import { loadDeployConfig } from "./utils/deployConfig.js";
 import { DIR_TO_ASSET_TYPE } from "./utils/assetDirectories.js";
@@ -35,11 +36,14 @@ if (tenantType === "PULL") {
   process.exit(1);
 }
 
-const { TENANT_DOMAIN, M2M_CLIENT_ID, M2M_CLIENT_SECRET, PORT, DEPLOYED_APP_URL } =
-  process.env;
+const { M2M_CLIENT_ID, M2M_CLIENT_SECRET, PORT, DEPLOYED_APP_URL } = process.env;
+const TENANT_DOMAIN = resolveTenantDomain(tenantDir);
 
 if (!TENANT_DOMAIN || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
-  console.error("Missing required environment variables. Please check your .env file.");
+  console.error(
+    "Missing required environment variables, or no domain could be resolved for this " +
+      "tenant (checked resource-servers/ and .auth0vant.json). Please check your .env file."
+  );
   process.exit(1);
 }
 

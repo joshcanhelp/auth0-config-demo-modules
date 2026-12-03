@@ -87,15 +87,30 @@ with what each one checks.
 
 ## `pull`
 
+Reads live from the Auth0 Management API (via this repo's own API client, not `auth0-deploy-cli`)
+and writes one JSON file per record to `tenants/<name>/<entity>/<record name>.json` - keys
+alphabetized, live secrets and read-only fields stripped before anything touches disk. Never writes
+back to Auth0.
+
+```bash
+npm run pull -- --tenant my-tenant --all              # every entity type pull supports
+npm run pull -- --tenant my-tenant --entity clients   # one or more named entity types
+npm run pull -- --tenant my-tenant --local            # only entity types already pulled locally
+npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json"
+```
+
 - `--file <path>` - re-fetches just the one record a local file (`tenants/<tenant>/<entity>/<file>.json`)
-  already represents, identified by whatever that file has saved under the entity's id field.
+  already represents, identified by whatever that file has saved under the entity's id field - its
+  filename updates too, if the record's name changed on the tenant since the last pull.
 - `--entity <name...>` - pulls one or more entity types in full.
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
-  actually exists under `packages/core/src/management-api/` (today: just `clients`). A new entity
-  becomes pullable by adding one entry there once its management-api module exists.
+  actually exists under `packages/core/src/management-api/` (today: `clients`, `action-modules`,
+  and `actions`). A new entity becomes pullable by adding one entry there once its management-api
+  module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
-  again from what's actually local.
+  again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
+  (skipped if only one exists).
 
 Writes/overwrites a file per record currently in the tenant. A local file whose id isn't among
 what the tenant just returned - the record was deleted on the tenant since the last pull - is
@@ -103,6 +118,20 @@ never removed silently; every pull mode prompts to delete it instead
 (`pullEntity.ts`'s `staleFiles`, `localEntityFiles.ts`'s `confirmAndRemoveMissingRecord`). A
 rename (the record's own name changed on the tenant) is handled separately and silently, since
 it's still the same record.
+
+What you end up with, after `init` and a `pull`:
+
+```
+my-project/
+├── package.json
+├── serve.ts
+└── tenants/
+    └── my-tenant/
+        ├── .env
+        └── clients/
+            ├── My App.json
+            └── Another App.json
+```
 
 ## `generate`
 

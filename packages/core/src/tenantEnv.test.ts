@@ -49,7 +49,6 @@ describe("setEnvValue", () => {
 describe("isTenantConfigured", () => {
   const complete = {
     TENANT_TYPE: "PUSH",
-    TENANT_DOMAIN: "x.auth0.com",
     M2M_CLIENT_ID: "abc123",
     M2M_CLIENT_SECRET: "shh",
   };
@@ -58,15 +57,17 @@ describe("isTenantConfigured", () => {
     expect(isTenantConfigured(complete)).toBe(true);
   });
 
-  it.each([
-    "TENANT_TYPE",
-    "TENANT_DOMAIN",
-    "M2M_CLIENT_ID",
-    "M2M_CLIENT_SECRET",
-  ] as const)("is false when %s is missing", (key) => {
-    const { [key]: _omitted, ...rest } = complete;
-    expect(isTenantConfigured(rest)).toBe(false);
+  it("is true even when TENANT_DOMAIN is missing - domain is checked separately, from disk", () => {
+    expect(isTenantConfigured({ ...complete, TENANT_DOMAIN: undefined })).toBe(true);
   });
+
+  it.each(["TENANT_TYPE", "M2M_CLIENT_ID", "M2M_CLIENT_SECRET"] as const)(
+    "is false when %s is missing",
+    (key) => {
+      const { [key]: _omitted, ...rest } = complete;
+      expect(isTenantConfigured(rest)).toBe(false);
+    }
+  );
 
   it("is false when tenant type is invalid", () => {
     expect(isTenantConfigured({ ...complete, TENANT_TYPE: "READ_ONLY" })).toBe(false);

@@ -14,6 +14,7 @@ import {
   type TenantEnv,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
+import { resolveTenantDomain } from "./resolveTenantDomain.js";
 
 export interface TenantContext {
   tenantName: string;
@@ -131,7 +132,12 @@ export async function bootstrapTenant(
   // values instead of falling back to a default.
   loadTenantEnvFile(tenantDir);
   const env = await readTenantEnv(tenantDir);
-  assert(env.TENANT_DOMAIN, `tenants/${tenantName}/.env is missing TENANT_DOMAIN`);
+  const domain = resolveTenantDomain(tenantDir);
+  assert(
+    domain,
+    `Could not resolve a domain for tenant "${tenantName}" - checked resource-servers/ ` +
+      `and .auth0vant.json. Run \`init\` first.`
+  );
   assert(env.M2M_CLIENT_ID, `tenants/${tenantName}/.env is missing M2M_CLIENT_ID`);
   assert(
     env.M2M_CLIENT_SECRET,
@@ -146,7 +152,7 @@ export async function bootstrapTenant(
   // token is only fetched once it actually expires, instead of on every command invocation.
   const cache = createFileCache(join(tenantDir, ".management-token.json"));
   const token = await getClientCredentialsToken(
-    env.TENANT_DOMAIN,
+    domain,
     env.M2M_CLIENT_ID,
     env.M2M_CLIENT_SECRET,
     { cache }
@@ -156,7 +162,7 @@ export async function bootstrapTenant(
     assertTokenHasWriteScope(tenantName, token);
   }
 
-  const api = createManagementApiClient({ domain: env.TENANT_DOMAIN, token });
+  const api = createManagementApiClient({ domain, token });
 
   return { tenantName, tenantDir, api };
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getClientCredentialsToken } from "../../../packages/core/src/clientCredentials.js";
 import { createFileCache } from "../../../packages/core/src/fileCache.js";
 import { loadDeployConfig } from "../../scripts/utils/deployConfig.js";
+import { resolveTenantDomain } from "../../../packages/tenant-config/src/resolveTenantDomain.js";
 import { deployCliPush } from "./push-deploy.js";
 
 vi.mock("auth0-deploy-cli", () => ({ deploy: vi.fn().mockResolvedValue(undefined) }));
@@ -20,11 +21,15 @@ vi.mock("../../scripts/utils/deployConfig.js", () => ({
     .fn()
     .mockReturnValue({ skipEntities: [], keywordReplaceMappings: [] }),
 }));
+vi.mock("../../../packages/tenant-config/src/resolveTenantDomain.js", () => ({
+  resolveTenantDomain: vi.fn(),
+}));
 
 const mockDeploy = vi.mocked(deploy);
 const mockGetToken = vi.mocked(getClientCredentialsToken);
 const mockCreateFileCache = vi.mocked(createFileCache);
 const mockLoadDeployConfig = vi.mocked(loadDeployConfig);
+const mockResolveTenantDomain = vi.mocked(resolveTenantDomain);
 
 function tokenWithScopes(scope: string): string {
   const payload = Buffer.from(JSON.stringify({ scope })).toString("base64url");
@@ -37,9 +42,9 @@ beforeEach(() => {
   vi.spyOn(process, "exit").mockImplementation(() => {
     throw new Error("process.exit called");
   });
-  process.env.TENANT_DOMAIN = "my-tenant.auth0.com";
   process.env.M2M_CLIENT_ID = "client-id";
   process.env.M2M_CLIENT_SECRET = "client-secret";
+  mockResolveTenantDomain.mockReturnValue("my-tenant.auth0.com");
   mockCreateFileCache.mockReturnValue({} as never);
   mockLoadDeployConfig.mockReturnValue({ skipEntities: [], keywordReplaceMappings: [] });
 });
@@ -72,6 +77,21 @@ describe("deployCliPush", () => {
     });
 
     expect(mockDeploy).toHaveBeenCalledOnce();
+  });
+
+  it("refuses to deploy when no domain can be resolved for the tenant", async () => {
+    mockResolveTenantDomain.mockReturnValue(undefined);
+
+    await expect(
+      deployCliPush({
+        tenantDir: "./tenants/my-tenant",
+        assetType: "clients",
+        tenantType: "PUSH",
+      })
+    ).rejects.toThrow("process.exit called");
+
+    expect(process.exit).toHaveBeenCalledWith(1);
+    expect(mockDeploy).not.toHaveBeenCalled();
   });
 
   it("refuses to deploy when tenantType is PULL and the token has a write scope", async () => {

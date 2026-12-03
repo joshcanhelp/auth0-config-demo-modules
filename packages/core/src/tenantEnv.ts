@@ -99,11 +99,14 @@ export async function writeTenantEnvValue(
 // id/secret are only ever written after `init` has already verified them live against the
 // tenant (see resolveClientCredentials in init.ts), so presence here implies they were valid at
 // that time - not that they still are.
+//
+// Domain is checked separately by the caller (see resolveTenantDomain in packages/tenant-config)
+// rather than here, since it's resolved from disk (resource-servers/, .auth0vant.json) rather
+// than from this env object.
 export function isTenantConfigured(env: TenantEnv): boolean {
   return Boolean(
     env.TENANT_TYPE &&
     isTenantType(env.TENANT_TYPE) &&
-    env.TENANT_DOMAIN &&
     env.M2M_CLIENT_ID &&
     env.M2M_CLIENT_SECRET
   );

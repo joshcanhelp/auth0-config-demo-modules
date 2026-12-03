@@ -22,6 +22,8 @@ import {
   type TenantEnv,
   type TenantType,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
+import { writeTenantConfigValue } from "auth0-config-demo-modules/packages/tenant-config/src/tenantConfigFile.js";
+import { resolveTenantDomain } from "auth0-config-demo-modules/packages/tenant-config/src/resolveTenantDomain.js";
 import { buildProjectEslintConfig } from "../buildProjectEslintConfig.js";
 import {
   buildProjectPackageJson,
@@ -112,9 +114,14 @@ async function scaffoldProjectFiles(projectDir: string): Promise<void> {
 // one - prompting to add one rather than assuming that's wanted.
 async function determineTenantToConfigure(
   prompts: PromptSession,
-  existingTenants: ExistingTenant[]
+  existingTenants: ExistingTenant[],
+  tenantsRoot: string
 ): Promise<string | null> {
-  const incomplete = existingTenants.find((tenant) => !isTenantConfigured(tenant.env));
+  const incomplete = existingTenants.find(
+    (tenant) =>
+      !isTenantConfigured(tenant.env) ||
+      !resolveTenantDomain(join(tenantsRoot, tenant.name))
+  );
   if (incomplete) {
     printStepInfo(
       `Found tenant "${incomplete.name}" that isn't fully configured yet - resuming its setup.`
@@ -289,7 +296,11 @@ export function registerInitCommand(program: Command): void {
         const tenantsRoot = join(projectDir, "tenants");
         const existingTenants = await listTenantDirectories(tenantsRoot);
 
-        const tenantName = await determineTenantToConfigure(prompts, existingTenants);
+        const tenantName = await determineTenantToConfigure(
+          prompts,
+          existingTenants,
+          tenantsRoot
+        );
         if (tenantName === null) {
           console.log();
           printStepInfo("Nothing more to do - every tenant is already configured.");
@@ -326,7 +337,8 @@ export function registerInitCommand(program: Command): void {
         await writeTenantEnvValue(tenantDir, "TENANT_TYPE", tenantType as TenantType);
         printStepDone(`Tenant type: ${chalk.cyan(tenantType)}`);
 
-        if (!existingEnv.TENANT_DOMAIN) {
+        const knownDomain = resolveTenantDomain(tenantDir) ?? existingEnv.TENANT_DOMAIN;
+        if (!knownDomain) {
           printCallout([
             "Create (or pick an existing) tenant for this demo in the Auth0 Dashboard:",
             "",
@@ -334,7 +346,11 @@ export function registerInitCommand(program: Command): void {
           ]);
         }
 
-        const domain = await resolveDomain(prompts, existingEnv.TENANT_DOMAIN);
+        const domain = await resolveDomain(prompts, knownDomain);
+        // .auth0vant.json's "domain" is what every command (this tool's and the running demo
+        // app's) resolves against going forward - see resolveTenantDomain. TENANT_DOMAIN is also
+        // written to .env alongside it, kept only as a human-readable record.
+        await writeTenantConfigValue(tenantDir, "domain", domain);
         await writeTenantEnvValue(tenantDir, "TENANT_DOMAIN", domain);
         printStepDone(`Connected to tenant: ${chalk.cyan(domain)}`);
 

@@ -1,37 +1,62 @@
 # auth0-demo-init
 
-The `demo init` command - scaffolds a brand-new project directory and connects it to a tenant.
-This is the only command meant to be runnable with nothing else cloned yet (see the root CLI's
-`bin/demo.ts` for how that's wired).
+`demo init` scaffolds a new project directory and connects it to an Auth0 tenant. It's the only
+command meant to run before anything else is cloned or installed (see the root CLI's `bin/demo.ts`
+for how that's wired).
 
-Running it writes `package.json`, `serve.ts`, `eslint.config.js`, and `jest.config.js` into the
-project directory (`serve.ts` copied as-is from this repo's own root `serve.ts` - both import via
-the same `auth0-config-demo-modules/src/...` package specifier, resolved here through this repo's
-own package self-reference and in a scaffolded project through its `auth0-config-demo-modules`
-dependency) - each skipped if the project already has it - then walks through connecting a
-`tenants/<name>` directory to an Auth0 tenant: tenant type, domain, and M2M client credentials,
-saved to that tenant's `.env`.
+## Usage
 
-`eslint.config.js` is generated from `tenant-config`'s own `validate/utils/scriptEslint.ts` - the
-same correctness and `eslint-plugin-security` rules `demo validate` runs against a tenant's Action
-and database connection scripts - so a rule change there shows up here the next time a project is
-scaffolded. `jest.config.js` runs a tenant's own Action and database connection script smoke
-tests (`tenants/<tenant>/actions/**/*.test.js`, `tenants/<tenant>/database-connections/**/*.test.js`).
-Action tests are written against Auth0's own `@auth0/actions` package (added as a devDependency
-here); database connection script tests are written against `loadScript`/`runScript`/
-`createMockRequest` in `tenant-config`'s own `src/testUtils/databaseScriptTestUtils.cjs`, imported
-from the installed package rather than copied into every scaffolded project. See
-`packages/tenant-config/README.md` for the trigger-id-to-subpath table `@auth0/actions` tests key
-off of.
+```bash
+demo init [dir]
+```
 
-A scaffolded project's `package.json` defaults that dependency to
-`file:../auth0-config-demo-modules` (a sibling checkout, so local edits there take effect without
-reinstalling), and can switch it with a single command either way, no release/version/publish
-step involved:
+- `dir` - optional. Project folder to scaffold into. If omitted, you're prompted for one
+  (defaults to the current directory).
+
+There are no other flags. `init` prompts for everything else it needs.
+
+Re-running `init` is safe - it resumes a half-configured tenant instead of starting over, and
+never overwrites a project file that already exists.
+
+## Steps
+
+1. **Project folder** - the directory to scaffold into. Created if it doesn't exist.
+2. **Project files** - writes `package.json`, `serve.ts`, `eslint.config.js`, and
+   `jest.config.js` into that folder. Each one is skipped if the folder already has it.
+3. **Tenant folder** - name for a `tenants/<name>/` directory. If an existing tenant folder is
+   only half-configured, that one is resumed automatically; otherwise, with one or more complete
+   tenant folders already present, you're asked whether to add another.
+4. **Tenant type** - `PUSH` (can deploy config changes) or `PULL` (read-only).
+5. **Tenant domain** - the domain shown under Settings in the Auth0 Dashboard
+   (`your-tenant.us.auth0.com`). Checked for reachability before moving on; a bad domain
+   re-prompts instead of failing the whole run.
+6. **M2M client ID and secret** - an M2M application authorized for the Management API. Verified
+   live by requesting a token and checking its scopes; warns if a `PULL` tenant's client has any
+   non-read scope.
+
+## What's created
+
+In the project folder:
+
+- `package.json` - dependencies, plus scripts: `start`, `init`, `pull`, `push`, `test`,
+  `modules:local`, `modules:remote`, `build:deploy`, `start:deploy`
+- `serve.ts` - the app's entry point
+- `eslint.config.js` - lint rules for this project's Action and database connection scripts
+- `jest.config.js` - runs smoke tests for this project's Action and database connection scripts
+  (`tenants/<tenant>/actions/**/*.test.js`, `tenants/<tenant>/database-connections/**/*.test.js`)
+
+In `tenants/<name>/`:
+
+- `.env` - `TENANT_TYPE`, `TENANT_DOMAIN`, `M2M_CLIENT_ID`, `M2M_CLIENT_SECRET`
+- `.auth0vant.json` - `domain`, the value every other command resolves this tenant's live Auth0
+  domain from
+
+## Switching where `auth0-config-demo-modules` comes from
+
+A scaffolded project's `package.json` depends on `auth0-config-demo-modules` as a sibling
+checkout by default (`file:../auth0-config-demo-modules`), so local edits there take effect
+without reinstalling. Switch it either way, with no release/version/publish step involved:
 
 - `npm run modules:local` - back to the sibling checkout (the default)
 - `npm run modules:remote` - this repo's `main` branch on GitHub directly, so a push there can
   reach a deploy on its next build; run it before the deploy's own `npm install`
-
-Not yet implemented: the `user-schema.ts` file and the rest of the flags listed in
-`projects/003 Restructure.md`, which has the full plan this package is part of.

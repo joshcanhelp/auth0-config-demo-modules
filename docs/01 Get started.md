@@ -24,12 +24,13 @@ Make sure to pick a good tenant name and follow the steps to create the tenant.
 
 ## 2. Initialize the project locally
 
-This tool comes with an `init` script that will build out the client project structure. It can be run from the publis GitHub repo here:
+This tool comes with an `init` script that will build out the client project structure. It can be run from the public GitHub repo here:
 
 ```bash
-npx --package=github:joshcanhelp/auth0-config-demo-modules demo init
+npx github:joshcanhelp/auth0-config-demo-modules demo init 
 ```
 
+This command will walk you through the process of adding your tenant domain and configuring a deployment M2M app. When it's 
 
 
 

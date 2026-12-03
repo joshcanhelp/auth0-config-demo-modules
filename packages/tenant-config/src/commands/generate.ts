@@ -3,10 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import type { Command } from "commander";
-import {
-  PromptSession,
-  readTenantEnv,
-} from "auth0-config-demo-modules/packages/core/src/index.js";
+import { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
 import { handleAction } from "../generate/entity-handlers/actions.js";
 import { handleClient } from "../generate/entity-handlers/clients.js";
@@ -14,6 +11,7 @@ import { handleGrant } from "../generate/entity-handlers/grants.js";
 import { handleSolution } from "../generate/entity-handlers/solutions.js";
 import { handleTokenExchangeProfile } from "../generate/entity-handlers/tokenExchangeProfiles.js";
 import { getTemplateTypes, getTemplatesForType } from "../generate/templateSelection.js";
+import { resolveTenantDomain } from "../resolveTenantDomain.js";
 
 interface GenerateOptions {
   tenant?: string;
@@ -67,8 +65,7 @@ async function runGenerate(
   } else if (type === "Client") {
     await handleClient(templateDir, tenantDir, prompts);
   } else if (type === "Grant") {
-    const env = await readTenantEnv(tenantDir);
-    await handleGrant(templateDir, tenantDir, env.TENANT_DOMAIN ?? "", prompts);
+    await handleGrant(templateDir, tenantDir, resolveTenantDomain(tenantDir) ?? "", prompts);
   } else if (type === "Token Exchange") {
     await handleTokenExchangeProfile(templateDir, tenantDir, prompts);
   } else {

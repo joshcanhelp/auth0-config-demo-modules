@@ -9,6 +9,7 @@ import { withRetryOnInsufficientScope } from "../../auth0/withRetryOnInsufficien
 import { createFileCache } from "../../../packages/core/src/fileCache.js";
 import { loadDeployConfig } from "../../scripts/utils/deployConfig.js";
 import { decodeJwtPayload } from "../../../packages/core/src/jwt.js";
+import { resolveTenantDomain } from "../../../packages/tenant-config/src/resolveTenantDomain.js";
 
 function hasNonReadScope(token: string): boolean {
   const { scope } = decodeJwtPayload(token) as { scope?: string };
@@ -26,15 +27,18 @@ export const deployCliPush = async ({
   tenantType: "PUSH" | "PULL";
 }) => {
   const {
-    TENANT_DOMAIN,
     M2M_CLIENT_ID,
     M2M_CLIENT_SECRET,
     AUTH0_TO_AUTH0_CLIENT_ID = "",
     AUTH0_TO_AUTH0_CLIENT_SECRET = "",
   } = process.env;
+  const domain = resolveTenantDomain(tenantDir);
 
-  if (!TENANT_DOMAIN || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
-    console.error("Missing required environment variables. Please check your .env file.");
+  if (!domain || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
+    console.error(
+      "Missing required environment variables, or no domain could be resolved for this " +
+        "tenant (checked resource-servers/ and .auth0vant.json). Please check your .env file."
+    );
     process.exit(1);
   }
 
@@ -53,7 +57,7 @@ export const deployCliPush = async ({
   const cache = createFileCache(`${tenantDir}/.management-token.json`);
   await withRetryOnInsufficientScope(
     () =>
-      getClientCredentialsToken(TENANT_DOMAIN, M2M_CLIENT_ID, M2M_CLIENT_SECRET, {
+      getClientCredentialsToken(domain, M2M_CLIENT_ID, M2M_CLIENT_SECRET, {
         cache,
       }),
     () => cache.clear(),
@@ -68,11 +72,11 @@ export const deployCliPush = async ({
       return deploy({
         input_file: tenantDir,
         config: {
-          AUTH0_DOMAIN: TENANT_DOMAIN,
+          AUTH0_DOMAIN: domain,
           AUTH0_ACCESS_TOKEN: token,
           AUTH0_INCLUDED_ONLY: Array.isArray(assetType) ? assetType : [assetType],
           AUTH0_KEYWORD_REPLACE_MAPPINGS: {
-            TENANT_DOMAIN,
+            TENANT_DOMAIN: domain,
             AUTH0_TO_AUTH0_CLIENT_ID,
             AUTH0_TO_AUTH0_CLIENT_SECRET,
             ...customKeywordMappings,

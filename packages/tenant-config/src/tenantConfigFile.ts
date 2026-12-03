@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export const TENANT_CONFIG_FILENAME = ".auth0vant.json";
@@ -58,4 +59,16 @@ export function loadTenantConfigFile(tenantDir: string, tenantsRoot: string): Js
   const shared = readConfigFile(join(tenantsRoot, TENANT_CONFIG_FILENAME));
   const tenant = readConfigFile(join(tenantDir, TENANT_CONFIG_FILENAME));
   return mergeTenantConfig(shared, tenant);
+}
+
+// Sets one top-level key in a tenant's own .auth0vant.json (never the shared one at
+// tenantsRoot), preserving whatever else is already in the file.
+export async function writeTenantConfigValue(
+  tenantDir: string,
+  key: string,
+  value: unknown
+): Promise<void> {
+  const filePath = join(tenantDir, TENANT_CONFIG_FILENAME);
+  const updated = { ...readConfigFile(filePath), [key]: value };
+  await writeFile(filePath, JSON.stringify(updated, null, 2) + "\n");
 }

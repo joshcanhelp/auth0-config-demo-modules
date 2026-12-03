@@ -7,6 +7,7 @@ import type { AssetTypes } from "auth0-deploy-cli/lib/types.js";
 import { buildPromptPartials } from "../deploy/buildPromptPartials.js";
 import { buildTriggers } from "../deploy/buildTriggers.js";
 import { selectTenant } from "../../packages/core/src/selectTenant.js";
+import { resolveTenantDomain } from "../../packages/tenant-config/src/resolveTenantDomain.js";
 import { deployCliPush } from "../utils/deploy-cli/push-deploy.js";
 import { loadDeployConfig } from "./utils/deployConfig.js";
 import { DIR_TO_ASSET_TYPE } from "./utils/assetDirectories.js";
@@ -18,10 +19,13 @@ if (tenantType === "PULL") {
   process.exit(1);
 }
 
-const { TENANT_DOMAIN, M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
+const { M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
 
-if (!TENANT_DOMAIN || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
-  console.error("Missing required environment variables. Please check your .env file.");
+if (!resolveTenantDomain(TENANT_DIR) || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
+  console.error(
+    "Missing required environment variables, or no domain could be resolved for this " +
+      "tenant (checked resource-servers/ and .auth0vant.json). Please check your .env file."
+  );
   process.exit(1);
 }
 
