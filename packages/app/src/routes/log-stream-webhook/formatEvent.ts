@@ -1,4 +1,6 @@
-export interface Auth0LogEvent {
+// The real Management API log event shape - each delivered record wraps the actual fields in a
+// "data" object alongside a top-level "log_id", rather than putting them at the top level.
+export interface Auth0LogEventData {
   type?: string;
   date?: string;
   user_name?: string;
@@ -6,6 +8,11 @@ export interface Auth0LogEvent {
   client_name?: string;
   hostname?: string;
   [key: string]: unknown;
+}
+
+export interface Auth0LogEvent {
+  log_id?: string;
+  data?: Auth0LogEventData;
 }
 
 // Not exhaustive - the full list runs to ~90 codes
@@ -47,9 +54,10 @@ function formatTime(date: string | undefined): string {
 // Brief by design - this forwards straight to Slack, and a custom log stream can deliver a batch
 // of up to a couple hundred events per call, so one verbose line each would flood the channel.
 export function formatLogEventLine(event: Auth0LogEvent, tenantName: string): string {
-  const typeCode = typeof event.type === "string" ? event.type : "unknown";
+  const data = event.data ?? {};
+  const typeCode = typeof data.type === "string" ? data.type : "unknown";
   const label = EVENT_TYPE_LABELS[typeCode] ?? typeCode;
-  const actor = event.user_name ?? event.user_id ?? event.client_name ?? "-";
-  const time = formatTime(event.date);
+  const actor = data.user_name ?? data.user_id ?? data.client_name ?? "-";
+  const time = formatTime(data.date);
   return `*${tenantName}* ⋅ ${label} ⋅ ${actor}${time ? ` ⋅ ${time}` : ""}`;
 }

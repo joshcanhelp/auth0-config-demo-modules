@@ -112,9 +112,11 @@ describe("handleLogStreamWebhook", () => {
     const { handleLogStreamWebhook } = await import("./handler.js");
 
     const req = makeReq({
-      type: "s",
-      user_name: "jane@example.com",
-      hostname: "tenant-a.us.auth0.com",
+      data: {
+        type: "s",
+        user_name: "jane@example.com",
+        hostname: "tenant-a.us.auth0.com",
+      },
     });
     const res = makeRes();
     await handleLogStreamWebhook({
@@ -138,16 +140,22 @@ describe("handleLogStreamWebhook", () => {
 
     const req = makeReq([
       {
-        type: "s",
-        user_name: "jane@example.com",
-        hostname: "tenant-a.us.auth0.com",
-        date: "2026-12-04T10:00:00.000Z",
+        log_id: "1",
+        data: {
+          type: "s",
+          user_name: "jane@example.com",
+          hostname: "tenant-a.us.auth0.com",
+          date: "2026-12-04T10:00:00.000Z",
+        },
       },
       {
-        type: "f",
-        user_name: "bob@example.com",
-        hostname: "tenant-b.us.auth0.com",
-        date: "2026-12-04T10:05:00.000Z",
+        log_id: "2",
+        data: {
+          type: "f",
+          user_name: "bob@example.com",
+          hostname: "tenant-b.us.auth0.com",
+          date: "2026-12-04T10:05:00.000Z",
+        },
       },
     ]);
     const res = makeRes();
@@ -174,7 +182,7 @@ describe("handleLogStreamWebhook", () => {
 
     const { handleLogStreamWebhook } = await import("./handler.js");
 
-    const req = makeReq([{ type: "s", hostname: "tenant-a.us.auth0.com" }]);
+    const req = makeReq([{ data: { type: "s", hostname: "tenant-a.us.auth0.com" } }]);
     const res = makeRes();
     await handleLogStreamWebhook({
       request: req as never,

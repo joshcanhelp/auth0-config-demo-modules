@@ -8,9 +8,10 @@ import { type Auth0LogEvent, formatLogEventLine } from "./formatEvent.js";
 import { listTenantDomains, resolveTenantName } from "./resolveTenantName.js";
 
 // https://auth0.com/docs/customize/log-streams/custom-log-streams - Auth0 POSTs a JSON array of
-// log events to this endpoint. There's no per-request tenant context (no session, and this
-// instance can have more than one tenant active across its lifetime), so every event is tagged
-// with its source tenant by matching its `hostname` against each tenant's own config.
+// log events to this endpoint (each wrapped as { log_id, data: {...} } - see formatEvent.ts).
+// There's no per-request tenant context (no session, and this instance can have more than one
+// tenant active across its lifetime), so every event is tagged with its source tenant by
+// matching its data.hostname against each tenant's own config.
 export async function handleLogStreamWebhook({
   request,
   response,
@@ -21,23 +22,6 @@ export async function handleLogStreamWebhook({
   projectRoot: string;
 }): Promise<void> {
   const tenantsRoot = path.join(projectRoot, TENANTS_DIR);
-
-  // TEMPORARY - diagnosing "Expected a JSON array" firing on every delivery despite the log
-  // stream being configured for JSONARRAY. Logs the actual Content-Type header and what body
-  // parsing produced, so we can see whether a middleware/content-type mismatch is leaving
-  // request.body unset (or parsed into something unexpected) before this ever reaches the
-  // array/object check below. Remove once the real delivery shape is confirmed.
-  console.warn("[log-stream-webhook] content-type:", request.get("content-type"));
-  console.warn("[log-stream-webhook] typeof body:", typeof request.body);
-  console.warn("[log-stream-webhook] isArray(body):", Array.isArray(request.body));
-  try {
-    console.warn(
-      "[log-stream-webhook] body sample:",
-      JSON.stringify(request.body)?.slice(0, 500)
-    );
-  } catch (error) {
-    console.warn("[log-stream-webhook] body could not be stringified:", error);
-  }
 
   // One Slack channel for the whole running app, not per-tenant - lives in the project's own
   // root .auth0vant.json (loadProjectConfig), not a tenant's.
@@ -75,7 +59,7 @@ export async function handleLogStreamWebhook({
 
   const tenants = listTenantDomains(tenantsRoot, listTenantNames());
   const lines = (events as Auth0LogEvent[]).map((event) =>
-    formatLogEventLine(event, resolveTenantName(event.hostname, tenants))
+    formatLogEventLine(event, resolveTenantName(event.data?.hostname, tenants))
   );
 
   try {
