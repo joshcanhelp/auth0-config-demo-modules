@@ -26,11 +26,15 @@ never overwrites a project file that already exists.
 3. **Tenant folder** - name for a `tenants/<name>/` directory. If an existing tenant folder is
    only half-configured, that one is resumed automatically; otherwise, with one or more complete
    tenant folders already present, you're asked whether to add another.
-4. **Tenant type** - `PUSH` (can deploy config changes) or `PULL` (read-only).
-5. **Tenant domain** - the domain shown under Settings in the Auth0 Dashboard
+4. **Local app port** - only asked once per project, the first time there's no root
+   `.auth0vant.json` yet (adding a second tenant later doesn't ask again). Defaults to this
+   tenant's name spelled out on a phone dial pad (e.g. "acme" suggests `2263`) - press enter to
+   accept it, or type a different port.
+5. **Tenant type** - `PUSH` (can deploy config changes) or `PULL` (read-only).
+6. **Tenant domain** - the domain shown under Settings in the Auth0 Dashboard
    (`your-tenant.us.auth0.com`). Checked for reachability before moving on; a bad domain
    re-prompts instead of failing the whole run.
-6. **M2M client ID and secret** - an M2M application authorized for the Management API. Verified
+7. **M2M client ID and secret** - an M2M application authorized for the Management API. Verified
    live by requesting a token and checking its scopes; warns if a `PULL` tenant's client has any
    non-read scope.
 
@@ -44,6 +48,9 @@ In the project folder:
 - `eslint.config.js` - lint rules for this project's Action and database connection scripts
 - `jest.config.js` - runs smoke tests for this project's Action and database connection scripts
   (`tenants/<tenant>/actions/**/*.test.js`, `tenants/<tenant>/database-connections/**/*.test.js`)
+- `.auth0vant.json` - `local_app_port`, plus empty `deployed_app_base_url` and
+  `slack_webhook_url` placeholders - fill those in by hand once they're actually known (see the
+  root README's "Project config")
 
 In `tenants/<name>/`:
 

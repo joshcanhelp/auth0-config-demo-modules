@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { readFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import chalk from "chalk";
 import type { Command } from "commander";
@@ -30,6 +30,7 @@ import {
   type SourcePackageJson,
 } from "../buildProjectPackageJson.js";
 import { checkDomainIsReachable } from "../checkDomainIsReachable.js";
+import { defaultLocalAppPort } from "../defaultLocalAppPort.js";
 import { ensureDirectory } from "../ensureDirectory.js";
 import { REPO_ROOT } from "../getRepoRoot.js";
 import { isValidTenantName, pickDefaultTenantName } from "../tenantName.js";
@@ -55,6 +56,7 @@ const STEPS = [
   "Create your project folder",
   "Scaffold project files (package.json, serve.ts, eslint.config.js, jest.config.js)",
   "Find or create your tenant folder",
+  "Set up project-wide config (local app port)",
   "Choose how this project connects to Auth0 (PUSH or PULL)",
   "Connect to your Auth0 tenant",
   "Save deployment credentials",
@@ -107,6 +109,49 @@ async function scaffoldProjectFiles(projectDir: string): Promise<void> {
       ? "Created jest.config.js"
       : "Using existing jest.config.js"
   );
+}
+
+// Idempotent, like scaffoldProjectFiles: only created (and only ever prompted for) once - a
+// later `init` run (resuming a tenant, or adding another one) just confirms it's there, never
+// overwrites a deployed_app_base_url or slack_webhook_url someone's since filled in by hand.
+// Project-wide (one running app, however many tenants), so this is the project root, not
+// tenants/<name>/ - see loadProjectConfig.
+async function ensureProjectConfig(
+  projectDir: string,
+  prompts: PromptSession,
+  tenantName: string
+): Promise<void> {
+  const configPath = join(projectDir, ".auth0vant.json");
+  try {
+    await stat(configPath);
+    printStepDone("Using existing project config: .auth0vant.json");
+    return;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+
+  printStepInfo(
+    "This becomes a root-level .auth0vant.json, holding settings for the app itself - the " +
+      "same app regardless of which tenant is active. The suggested port below spells out " +
+      `"${tenantName}" the way an old phone number spells out a word.`
+  );
+  const defaultPort = defaultLocalAppPort(tenantName);
+  const portInput = await prompts.text("Local app port", String(defaultPort));
+  const port = Number(portInput);
+  assert(
+    Number.isInteger(port) && port > 0 && port < 65536,
+    `Local app port must be a whole number between 1 and 65535 - got "${portInput}"`
+  );
+
+  await writeFile(
+    configPath,
+    JSON.stringify(
+      { local_app_port: port, deployed_app_base_url: "", slack_webhook_url: "" },
+      null,
+      2
+    ) + "\n"
+  );
+  printStepDone(`Project config created: local app port ${chalk.cyan(port)}`);
 }
 
 // Figures out which tenant this run should configure: an existing one that was left
@@ -314,6 +359,8 @@ export function registerInitCommand(program: Command): void {
           `${tenantDirResult === "created" ? "Created" : "Using existing"} tenant folder: ` +
             chalk.cyan(tenantDir)
         );
+
+        await ensureProjectConfig(projectDir, prompts, tenantName);
 
         const existingEnv: TenantEnv =
           existingTenants.find((tenant) => tenant.name === tenantName)?.env ?? {};
