@@ -15,12 +15,28 @@ M2M_CLIENT_ID="CLIENT_ID"
 M2M_CLIENT_SECRET="CLIENT_SECRET"
 TENANT_TYPE="PUSH" # or "PULL" for a read-only tenant
 
-PORT=3333 # something cool and funny
 AUTH0_LOG="debug"
 ```
 
 5. Run `npm run export`, confirm the tenant domain, and select "All"
 6. If everything is hooked up, you should see several directories appear
+
+### Project config
+
+A root-level `.auth0vant.json` (next to `package.json`, not inside a tenant directory) holds
+settings for the app itself - the same app regardless of which tenant is active:
+
+```json
+{
+  "local_app_port": 3333,
+  "deployed_app_base_url": "https://my-demo.onrender.com"
+}
+```
+
+- `local_app_port` - the port `npm run start` listens on. Defaults to `3000` if not set.
+- `deployed_app_base_url` - this app's deployed URL, if it has one. Used alongside the local URL
+  when adding a client's callback/logout/origin URLs (see `demo fix app-urls` in
+  `packages/tenant-config`'s README) and when checking a client for missing ones at startup.
 
 ## Commands
 
@@ -88,8 +104,8 @@ npm run watch -- --tenant <name>
 
 ### `npm run start`
 
-Starts the local Express server (defined in `serve.ts`). Configure the port via `PORT` in the
-tenant's `.env` file.
+Starts the local Express server (defined in `serve.ts`). Configure the port via `local_app_port`
+in the project's root `.auth0vant.json` (see "Project config" above).
 
 ```
 npm run start -- --tenant <name>

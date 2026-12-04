@@ -228,8 +228,11 @@ files; none of them touch the Management API. Run `demo push` afterward to deplo
 changed.
 
 - `demo fix app-urls` - adds this app's callback/logout/origin URLs to every local client under
-  `tenants/<tenant>/clients/` that's missing them, for both the dev URL (`APP_URL`/`PORT` in that
-  tenant's `.env`) and the deployed one (`DEPLOYED_APP_URL`, if set) - the same URLs
-  `entityRegistry.ts`'s `clients.afterCreate` adds for a brand-new client on import, applied here
-  to clients that already exist locally. A client already up to date is left untouched.
-  - `--tenant <name>` - skips interactive tenant selection.
+  the selected tenant's `clients/` that's missing them, for both the dev URL (`local_app_port` in
+  the project's root `.auth0vant.json`, defaulting to port `3000`) and the deployed one
+  (`deployed_app_base_url`, if set) - project-wide settings, independent of which tenant you pick
+  (see the root README's "Project config"). Same URLs `entityRegistry.ts`'s `clients.afterCreate`
+  adds for a brand-new client on import, applied here to clients that already exist locally. A
+  client already up to date is left untouched.
+  - `--tenant <name>` - skips interactive tenant selection; picks which tenant's clients get
+    fixed, not where the port/deployed URL come from.

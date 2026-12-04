@@ -3,7 +3,7 @@ import { join } from "node:path";
 import process from "node:process";
 import type { Command } from "commander";
 import {
-  loadTenantEnvFile,
+  loadProjectConfig,
   PromptSession,
   printStepDone,
   printStepInfo,
@@ -34,12 +34,12 @@ async function runAppUrlsFix(
     options.tenant
   );
 
-  // So baseUrl/deployedUrl below reflect this tenant's own .env (PORT, APP_URL,
-  // DEPLOYED_APP_URL), same as entityRegistry.ts's clients.afterCreate and the running app's own
-  // startup check (createApp.ts).
-  loadTenantEnvFile(tenantDir);
-  const baseUrl = resolveBaseUrl(process.env);
-  const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
+  // local_app_port/deployed_app_base_url are project-wide (one running app, however many
+  // tenants) - read from the project's own root .auth0vant.json, not this tenant's, same as
+  // entityRegistry.ts's clients.afterCreate and the running app's own startup check
+  // (createApp.ts). The tenant selected above only decides which clients get fixed.
+  const { localAppPort, deployedAppBaseUrl } = loadProjectConfig(process.cwd());
+  const baseUrl = resolveBaseUrl(process.env, localAppPort);
 
   const clients = findEntityDefinition("clients");
   assert(clients, "No clients entity registered.");
@@ -57,7 +57,7 @@ async function runAppUrlsFix(
       clients,
       baseFileName
     )) as Auth0Client;
-    const { updated, changed } = applyAppUrlsFix(client, baseUrl, deployedUrl);
+    const { updated, changed } = applyAppUrlsFix(client, baseUrl, deployedAppBaseUrl);
 
     if (!changed) {
       printStepInfo(`Already up to date: clients/${baseFileName}.json`);

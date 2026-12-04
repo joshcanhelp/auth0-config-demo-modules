@@ -14,13 +14,15 @@ export function buildAppUrls(baseUrl: string, clientId: string): AppUrls {
   };
 }
 
-export function resolveBaseUrl(env: NodeJS.ProcessEnv): string {
+// APP_URL (an env var, not part of the project's .auth0vant.json) is a rare full override for
+// when the local app is reached through something other than plain localhost (e.g. a tunnel) -
+// everything else here comes from the project's own config, via loadProjectConfig.
+export function resolveBaseUrl(env: NodeJS.ProcessEnv, localAppPort: number): string {
   if (env.APP_URL) {
     return env.APP_URL.replace(/\/$/, "");
   }
 
-  const port = env.PORT ?? "3000";
-  return `http://localhost:${port}`;
+  return `http://localhost:${localAppPort}`;
 }
 
 // Which of this app's callback/logout/origin URLs for `baseUrl` a client is missing, based on its

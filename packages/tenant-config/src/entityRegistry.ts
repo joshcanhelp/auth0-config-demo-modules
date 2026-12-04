@@ -1,5 +1,8 @@
 import process from "node:process";
-import { createManagementApiClient } from "auth0-config-demo-modules/packages/core/src/index.js";
+import {
+  createManagementApiClient,
+  loadProjectConfig,
+} from "auth0-config-demo-modules/packages/core/src/index.js";
 import type {
   CreateClientParams,
   UpdateClientParams,
@@ -66,10 +69,13 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     update: (api, id, body) => api.clients.update(id, body as UpdateClientParams),
     afterCreate: (record) => {
       const client = record as Auth0Client;
-      const withLocalUrls = applyAppUrlsToClient(client, resolveBaseUrl(process.env));
-      const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
-      return deployedUrl
-        ? applyAppUrlsToClient(withLocalUrls, deployedUrl)
+      const { localAppPort, deployedAppBaseUrl } = loadProjectConfig(process.cwd());
+      const withLocalUrls = applyAppUrlsToClient(
+        client,
+        resolveBaseUrl(process.env, localAppPort)
+      );
+      return deployedAppBaseUrl
+        ? applyAppUrlsToClient(withLocalUrls, deployedAppBaseUrl)
         : withLocalUrls;
     },
     identifierField: "client_id",

@@ -20,6 +20,7 @@ const {
   loginableClientMiddleware,
   createUsersClientMiddleware,
   readUsersClientMiddleware,
+  localAppPort,
 } = await createApp();
 
 app.get("/client/:clientId", anyClientMiddleware, (request, response) => {
@@ -99,12 +100,14 @@ if (sessionTransferSubjectTokenType) {
       request,
       response,
       env: process.env,
+      localAppPort,
       subjectTokenType: sessionTransferSubjectTokenType,
     });
   });
 }
 
-const port = process.env.PORT ?? "3000";
-app.listen(port, () => {
-  console.log(`Server running at ${resolveBaseUrl(process.env)} on port ${port}`);
+app.listen(localAppPort, () => {
+  console.log(
+    `Server running at ${resolveBaseUrl(process.env, localAppPort)} on port ${localAppPort}`
+  );
 });

@@ -1,5 +1,5 @@
 import process from "node:process";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
 import dotenv from "dotenv";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirmPrompt, selectPrompt } from "./selectPrompt.js";
 import { selectTenant } from "./selectTenant.js";
 
-vi.mock("node:fs", () => ({ readdirSync: vi.fn() }));
+vi.mock("node:fs", () => ({ readdirSync: vi.fn(), readFileSync: vi.fn() }));
 vi.mock("dotenv", () => ({ default: { config: vi.fn() } }));
 vi.mock("./selectPrompt.js", () => ({
   selectPrompt: vi.fn(),
@@ -15,6 +15,7 @@ vi.mock("./selectPrompt.js", () => ({
 }));
 
 const mockReaddirSync = vi.mocked(readdirSync);
+const mockReadFileSync = vi.mocked(readFileSync);
 const mockSelectPrompt = vi.mocked(selectPrompt);
 const mockConfirmPrompt = vi.mocked(confirmPrompt);
 const mockDotenvConfig = vi.mocked(dotenv.config);
@@ -34,17 +35,18 @@ beforeEach(() => {
   });
   process.argv = ["node", "script.ts"];
   mockReaddirSync.mockReturnValue(mockDirents as never);
+  mockReadFileSync.mockImplementation(() => {
+    throw new Error("ENOENT: no such file");
+  });
   mockSelectPrompt.mockResolvedValue("tenant-a");
   mockConfirmPrompt.mockResolvedValue(true);
   mockDotenvConfig.mockReturnValue({});
   process.env.TENANT_TYPE = "PUSH";
-  delete process.env.TENANT_DOMAIN;
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   process.argv = originalArgv;
-  delete process.env.TENANT_DOMAIN;
   delete process.env.TENANT_TYPE;
 });
 
@@ -93,8 +95,8 @@ describe("selectTenant", () => {
       });
     });
 
-    it("shows TENANT_DOMAIN in confirmation", async () => {
-      process.env.TENANT_DOMAIN = "my-tenant.auth0.com";
+    it("shows the tenant's domain (from its .auth0vant.json) in confirmation", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ domain: "my-tenant.auth0.com" }));
       await selectTenant();
       expect(mockConfirmPrompt).toHaveBeenCalledWith(
         expect.stringContaining("my-tenant.auth0.com")

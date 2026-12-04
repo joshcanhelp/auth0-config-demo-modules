@@ -1,5 +1,6 @@
 import process from "node:process";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 import { confirmPrompt, selectPrompt } from "./selectPrompt.js";
 import { loadTenantEnvFile } from "./tenantEnv.js";
@@ -17,6 +18,20 @@ export interface TenantPathsWithOptionalType {
 }
 
 const TENANTS_DIR = "./tenants";
+
+// Pure display convenience for the confirmation prompt below - the tenant's own domain, read
+// directly from its .auth0vant.json. The real source of truth (which also checks
+// resource-servers/*.json first) lives in tenant-config's resolveTenantDomain; duplicating that
+// whole priority order here isn't worth it just for a prompt's text.
+function readTenantDomainForPrompt(tenantDir: string): string | undefined {
+  try {
+    const raw = readFileSync(join(tenantDir, ".auth0vant.json"), "utf-8");
+    const parsed = JSON.parse(raw) as { domain?: unknown };
+    return typeof parsed.domain === "string" ? parsed.domain : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function parseTenantFlag(): string | undefined {
   const args = process.argv.slice(2);
@@ -90,7 +105,7 @@ export async function selectTenant(
     : resolveTenantType(false);
 
   if (!tenantFlag && tenantOptions.length > 1) {
-    const domain = process.env.TENANT_DOMAIN;
+    const domain = readTenantDomainForPrompt(tenantDir);
     const confirmed = await confirmPrompt(
       `Target: ${tenantName} (${domain ?? "no domain configured"})\nContinue?`
     );

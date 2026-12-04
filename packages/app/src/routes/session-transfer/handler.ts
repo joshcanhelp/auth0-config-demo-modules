@@ -13,11 +13,13 @@ export async function handleSessionTransfer({
   request,
   response,
   env,
+  localAppPort,
   subjectTokenType,
 }: {
   request: Request;
   response: Response;
   env: NodeJS.ProcessEnv;
+  localAppPort: number;
   subjectTokenType: string;
 }) {
   const clientId = request.session.auth0ClientId;
@@ -28,7 +30,9 @@ export async function handleSessionTransfer({
     config: {
       subjectTokenType,
       clientSecret: clientId ? env[`CLIENT_ID_${clientId}_SECRET`] : undefined,
-      targetInitiateLoginUri: clientId ? `${resolveBaseUrl(env)}/login/${clientId}` : "",
+      targetInitiateLoginUri: clientId
+        ? `${resolveBaseUrl(env, localAppPort)}/login/${clientId}`
+        : "",
     },
   });
 }
