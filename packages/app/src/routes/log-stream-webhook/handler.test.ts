@@ -77,10 +77,10 @@ describe("handleLogStreamWebhook", () => {
     expect(res.status).toHaveBeenCalledWith(401);
   });
 
-  it("rejects a non-array body", async () => {
+  it("rejects a body that's neither an array nor an object", async () => {
     const { handleLogStreamWebhook } = await import("./handler.js");
 
-    const req = makeReq({ not: "an array" });
+    const req = makeReq("just a string");
     const res = makeRes();
     await handleLogStreamWebhook({
       request: req as never,
@@ -89,6 +89,45 @@ describe("handleLogStreamWebhook", () => {
     });
 
     expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it("rejects a null body", async () => {
+    const { handleLogStreamWebhook } = await import("./handler.js");
+
+    const req = makeReq(null);
+    const res = makeRes();
+    await handleLogStreamWebhook({
+      request: req as never,
+      response: res as never,
+      projectRoot: "/project",
+    });
+
+    expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  it("wraps a single log event object (JSONLINES-style delivery) into a one-element batch", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { handleLogStreamWebhook } = await import("./handler.js");
+
+    const req = makeReq({
+      type: "s",
+      user_name: "jane@example.com",
+      hostname: "tenant-a.us.auth0.com",
+    });
+    const res = makeRes();
+    await handleLogStreamWebhook({
+      request: req as never,
+      response: res as never,
+      projectRoot: "/project",
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(body.text.split("\n")).toHaveLength(1);
+    expect(body.text).toContain("tenant-a");
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ forwarded: 1 }));
   });
 
   it("forwards one line per event to Slack, tagged with the matching tenant", async () => {
