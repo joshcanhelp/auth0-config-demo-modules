@@ -70,7 +70,9 @@ describe("loadSkipConfig", () => {
   });
 
   it("warns and returns an empty config when validate isn't an object", () => {
-    mockLoadTenantConfigFile.mockReturnValue({ validate: "oops" });
+    // Deliberately a malformed shape (a real .auth0vant.json could have this) - cast past the
+    // type to exercise the runtime guard this is testing.
+    mockLoadTenantConfigFile.mockReturnValue({ validate: "oops" } as never);
 
     expect(loadSkipConfig("./tenants/example", "./tenants")).toEqual(EMPTY_SKIP_CONFIG);
     expect(console.warn).toHaveBeenCalledWith(
@@ -91,11 +93,12 @@ describe("loadSkipConfig", () => {
   });
 
   it("warns on an unrecognized key within validate, e.g. nesting by entity instead of using skipInstances", () => {
+    // Deliberately an unrecognized key - cast past the type to exercise the runtime guard.
     mockLoadTenantConfigFile.mockReturnValue({
       validate: {
         email_templates: { email_template_not_configured: ["Welcome Email"] },
       },
-    });
+    } as never);
 
     expect(loadSkipConfig("./tenants/example", "./tenants")).toEqual(EMPTY_SKIP_CONFIG);
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("email_templates"));

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import type { Request, Response } from "express";
 
-import { loadTenantConfigFile } from "auth0-config-demo-modules/packages/tenant-config/src/tenantConfigFile.js";
+import { loadProjectConfig } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { TENANTS_DIR, listTenantNames } from "../../tenantRegistry.js";
 import { type Auth0LogEvent, formatLogEventLine } from "./formatEvent.js";
 import { listTenantDomains, resolveTenantName } from "./resolveTenantName.js";
@@ -22,15 +22,13 @@ export async function handleLogStreamWebhook({
 }): Promise<void> {
   const tenantsRoot = path.join(projectRoot, TENANTS_DIR);
 
-  // loadTenantConfigFile merges a tenant directory's own .auth0vant.json over the shared one at
-  // tenantsRoot - passing tenantsRoot for both just reads the shared file on its own.
-  const sharedConfig = loadTenantConfigFile(tenantsRoot, tenantsRoot);
-  const slackWebhookUrl = sharedConfig.slackWebhookUrl;
+  // One Slack channel for the whole running app, not per-tenant - lives in the project's own
+  // root .auth0vant.json (loadProjectConfig), not a tenant's.
+  const { slackWebhookUrl } = loadProjectConfig(projectRoot);
 
-  if (typeof slackWebhookUrl !== "string" || slackWebhookUrl === "") {
+  if (!slackWebhookUrl) {
     response.status(500).json({
-      error:
-        'No Slack webhook URL configured. Set "slackWebhookUrl" in tenants/.auth0vant.json.',
+      error: 'No Slack webhook URL configured. Set "slack_webhook_url" in .auth0vant.json.',
     });
     return;
   }

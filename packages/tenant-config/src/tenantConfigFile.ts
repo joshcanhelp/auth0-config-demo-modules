@@ -6,6 +6,27 @@ export const TENANT_CONFIG_FILENAME = ".auth0vant.json";
 
 type JsonObject = Record<string, unknown>;
 
+// The "validate" key's shape, as read straight off disk - optional throughout, since a tenant's
+// file might set none, some, or all of these. See skipConfig.ts's SkipConfig for the
+// defaults-applied, fully-resolved version of this same data.
+export interface TenantValidateConfig {
+  skipCodes?: string[];
+  skipInstances?: Record<string, string[]>;
+  skipHardcodedValues?: string[];
+  skipHardcodedVariable?: string[];
+}
+
+// The known top-level keys of a tenant's (merged, shared + tenant-specific) .auth0vant.json -
+// not an exhaustive closed shape, since any command can land its own key here (see
+// loadTenantConfigFile below), hence the index signature for anything not listed explicitly.
+export interface TenantConfigFile {
+  // This tenant's live Auth0 domain - see resolveTenantDomain.ts for why resource-servers/*.json
+  // is actually checked first, with this as a fallback.
+  domain?: string;
+  validate?: TenantValidateConfig;
+  [key: string]: unknown;
+}
+
 function isPlainObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -55,10 +76,17 @@ function readConfigFile(filePath: string): JsonObject {
 // tenant) config files and merges them - see mergeTenantConfig for how keys combine. This is the
 // single place every tool reads config from, so any command (not just validate) can land its own
 // top-level key in the same file.
-export function loadTenantConfigFile(tenantDir: string, tenantsRoot: string): JsonObject {
+export function loadTenantConfigFile(
+  tenantDir: string,
+  tenantsRoot: string
+): TenantConfigFile {
   const shared = readConfigFile(join(tenantsRoot, TENANT_CONFIG_FILENAME));
   const tenant = readConfigFile(join(tenantDir, TENANT_CONFIG_FILENAME));
-  return mergeTenantConfig(shared, tenant);
+  // The merge itself stays shape-agnostic (mergeTenantConfig works over any plain JSON object) -
+  // this is the one place the result gets the specific shape callers actually expect. Nothing
+  // here validates individual field types at runtime (e.g. that "domain" really is a string);
+  // that stays each caller's job, same as before this had a real type.
+  return mergeTenantConfig(shared, tenant) as TenantConfigFile;
 }
 
 // Sets one top-level key in a tenant's own .auth0vant.json (never the shared one at

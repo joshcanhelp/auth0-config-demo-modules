@@ -1,20 +1,14 @@
-import { loadTenantConfigFile, TENANT_CONFIG_FILENAME } from "../../tenantConfigFile.js";
+import {
+  TENANT_CONFIG_FILENAME,
+  loadTenantConfigFile,
+  type TenantValidateConfig,
+} from "../../tenantConfigFile.js";
 import { ALL_DEFINITIONS } from "./definitions.js";
 import type { Finding } from "./types.js";
 
-export interface SkipConfig {
-  // Codes suppressed everywhere, for every instance, tenant-wide.
-  skipCodes: string[];
-  // Code -> list of instance identifiers (a Finding's entityName or entityId)
-  // for which that code alone should be suppressed.
-  skipInstances: Record<string, string[]>;
-  // Hardcoded-value-detection findings (actions and databases both use these codes) whose
-  // detected value or variable name matches one of these are suppressed tenant-wide, regardless
-  // of which action/script they turned up in - for a known value/variable that's expected to
-  // recur across many of them.
-  skipHardcodedValues: string[];
-  skipHardcodedVariable: string[];
-}
+// Same fields as TenantValidateConfig (what .auth0vant.json's "validate" key actually looks like
+// on disk), but required - this is the version with defaults already applied.
+export type SkipConfig = Required<TenantValidateConfig>;
 
 const EMPTY_SKIP_CONFIG: SkipConfig = {
   skipCodes: [],
@@ -50,7 +44,7 @@ export function loadSkipConfig(tenantDir: string, tenantsRoot: string): SkipConf
     return EMPTY_SKIP_CONFIG;
   }
 
-  const parsed = validate as Partial<SkipConfig>;
+  const parsed = validate;
 
   for (const key of Object.keys(parsed)) {
     if (!KNOWN_VALIDATE_KEYS.has(key)) {

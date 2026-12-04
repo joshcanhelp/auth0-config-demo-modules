@@ -34,6 +34,28 @@ describe("loadProjectConfig", () => {
     });
   });
 
+  it("reads slack_webhook_url from the file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "project-config-test-"));
+    await writeFile(
+      join(dir, ".auth0vant.json"),
+      JSON.stringify({ slack_webhook_url: "https://hooks.slack.com/services/abc" })
+    );
+
+    expect(loadProjectConfig(dir).slackWebhookUrl).toBe(
+      "https://hooks.slack.com/services/abc"
+    );
+  });
+
+  it("leaves slackWebhookUrl undefined when slack_webhook_url is missing or blank", async () => {
+    dir = await mkdtemp(join(tmpdir(), "project-config-test-"));
+    await writeFile(
+      join(dir, ".auth0vant.json"),
+      JSON.stringify({ slack_webhook_url: "" })
+    );
+
+    expect(loadProjectConfig(dir).slackWebhookUrl).toBeUndefined();
+  });
+
   it("strips a trailing slash from deployed_app_base_url", async () => {
     dir = await mkdtemp(join(tmpdir(), "project-config-test-"));
     await writeFile(

@@ -35,8 +35,8 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   delete process.env.LOG_STREAM_AUTH_TOKEN;
   for (const key of Object.keys(files)) delete files[key];
-  files["/project/tenants/.auth0vant.json"] = JSON.stringify({
-    slackWebhookUrl: "https://hooks.slack.test/abc",
+  files["/project/.auth0vant.json"] = JSON.stringify({
+    slack_webhook_url: "https://hooks.slack.test/abc",
   });
   files["/project/tenants/tenant-a/.auth0vant.json"] = JSON.stringify({
     domain: "tenant-a.us.auth0.com",
@@ -48,7 +48,7 @@ beforeEach(() => {
 
 describe("handleLogStreamWebhook", () => {
   it("errors when no Slack webhook URL is configured", async () => {
-    files["/project/tenants/.auth0vant.json"] = JSON.stringify({});
+    files["/project/.auth0vant.json"] = JSON.stringify({});
     const { handleLogStreamWebhook } = await import("./handler.js");
 
     const req = makeReq([]);
