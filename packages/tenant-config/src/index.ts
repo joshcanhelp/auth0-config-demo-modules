@@ -1,3 +1,4 @@
+export { registerCloneCommand } from "./commands/clone.js";
 export { registerValidateCommand } from "./commands/validate.js";
 export { registerValidateListCommand } from "./commands/validateList.js";
 export { registerPullCommand } from "./commands/pull.js";

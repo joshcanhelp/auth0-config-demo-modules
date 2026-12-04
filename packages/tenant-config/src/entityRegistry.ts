@@ -55,6 +55,14 @@ export interface EntityDefinition {
   // this is actually handled. Every other part of pull/push/import stays unaware this field is
   // ever anything but a plain string.
   codeField?: string;
+  // Optional: array fields holding values tied to the source record's own identity (e.g. a
+  // client's callback/logout/origin URLs, which embed its client_id and this project's local dev
+  // app URLs) - cleared to [] by `clone` instead of carrying over stale values that point at the
+  // wrong client/tenant. A field the record never had to begin with (e.g. a non_interactive
+  // client's callbacks) is left alone rather than introduced. afterCreate (above) refills these
+  // with the new client's own correct values right after import, so clone only needs to clear
+  // them, not repopulate them.
+  clearArraysOnClone?: readonly string[];
   // What a record's local filename (without the .json extension) is based on the first time it's
   // written locally. Never re-run once a file exists for that record - see writeEntityRecord.
   fileName(record: Record<string, unknown>): string;
@@ -79,6 +87,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
         : withLocalUrls;
     },
     identifierField: "client_id",
+    clearArraysOnClone: ["callbacks", "allowed_logout_urls", "allowed_origins", "web_origins"],
     fileName: (record) => String(record.name),
   },
   {

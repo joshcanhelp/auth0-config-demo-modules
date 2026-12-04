@@ -39,9 +39,20 @@ export async function handleLogStreamWebhook({
     return;
   }
 
-  const events = request.body;
-  if (!Array.isArray(events)) {
-    response.status(400).json({ error: "Expected a JSON array of log events." });
+  // The log stream's own httpContentFormat decides the body shape - JSONARRAY sends a batch as a
+  // single array, but JSONLINES (Auth0's default, and what an existing stream resource may still
+  // be set to if it predates this template or was never re-pushed) delivers one event object per
+  // request instead. Accept either rather than depending on that resource-side setting being
+  // exactly right.
+  const body = request.body;
+  const events = Array.isArray(body)
+    ? body
+    : body && typeof body === "object"
+      ? [body]
+      : null;
+
+  if (events === null) {
+    response.status(400).json({ error: "Expected a JSON array or object of log events." });
     return;
   }
 
