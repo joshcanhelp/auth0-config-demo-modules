@@ -22,6 +22,23 @@ export async function handleLogStreamWebhook({
 }): Promise<void> {
   const tenantsRoot = path.join(projectRoot, TENANTS_DIR);
 
+  // TEMPORARY - diagnosing "Expected a JSON array" firing on every delivery despite the log
+  // stream being configured for JSONARRAY. Logs the actual Content-Type header and what body
+  // parsing produced, so we can see whether a middleware/content-type mismatch is leaving
+  // request.body unset (or parsed into something unexpected) before this ever reaches the
+  // array/object check below. Remove once the real delivery shape is confirmed.
+  console.warn("[log-stream-webhook] content-type:", request.get("content-type"));
+  console.warn("[log-stream-webhook] typeof body:", typeof request.body);
+  console.warn("[log-stream-webhook] isArray(body):", Array.isArray(request.body));
+  try {
+    console.warn(
+      "[log-stream-webhook] body sample:",
+      JSON.stringify(request.body)?.slice(0, 500)
+    );
+  } catch (error) {
+    console.warn("[log-stream-webhook] body could not be stringified:", error);
+  }
+
   // One Slack channel for the whole running app, not per-tenant - lives in the project's own
   // root .auth0vant.json (loadProjectConfig), not a tenant's.
   const { slackWebhookUrl } = loadProjectConfig(projectRoot);
