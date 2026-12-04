@@ -2,11 +2,16 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
-import type { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
+import {
+  loadProjectConfig,
+  type PromptSession,
+} from "auth0-config-demo-modules/packages/core/src/index.js";
 
 function applyUrlsForAppType(
   client: Record<string, unknown>,
-  appType: string
+  appType: string,
+  localAppPort: number,
+  deployedAppBaseUrl: string | undefined
 ): Record<string, unknown> {
   if (appType === "non_interactive") {
     const { callbacks, allowed_logout_urls, web_origins, ...rest } = client;
@@ -17,9 +22,8 @@ function applyUrlsForAppType(
   }
 
   // Make sure the callbacks from our testing app(s) are included
-  const localUrl = `http://localhost:${process.env.PORT ?? "3000"}`;
-  const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
-  const baseUrls = [localUrl, ...(deployedUrl ? [deployedUrl] : [])];
+  const localUrl = `http://localhost:${localAppPort}`;
+  const baseUrls = [localUrl, ...(deployedAppBaseUrl ? [deployedAppBaseUrl] : [])];
 
   return {
     ...client,
@@ -83,9 +87,9 @@ export async function handleClient(
 
   const appType = template.app_type as string | undefined;
 
-  const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
+  const { localAppPort, deployedAppBaseUrl } = loadProjectConfig(process.cwd());
   const initiate_login_uri =
-    deployedUrl ?? (template.initiate_login_uri as string | undefined) ?? "";
+    deployedAppBaseUrl ?? (template.initiate_login_uri as string | undefined) ?? "";
 
   const output = applyUrlsForAppType(
     {
@@ -96,7 +100,9 @@ export async function handleClient(
       initiate_login_uri,
       client_metadata,
     },
-    appType ?? ""
+    appType ?? "",
+    localAppPort,
+    deployedAppBaseUrl
   );
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");

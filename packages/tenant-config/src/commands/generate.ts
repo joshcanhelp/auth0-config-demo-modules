@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import process from "node:process";
 import type { Command } from "commander";
 import { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
@@ -8,6 +8,7 @@ import { resolveTenantDirectory } from "../bootstrapTenant.js";
 import { handleAction } from "../generate/entity-handlers/actions.js";
 import { handleClient } from "../generate/entity-handlers/clients.js";
 import { handleGrant } from "../generate/entity-handlers/grants.js";
+import { handleLogStream } from "../generate/entity-handlers/logStreams.js";
 import { handleSolution } from "../generate/entity-handlers/solutions.js";
 import { handleTokenExchangeProfile } from "../generate/entity-handlers/tokenExchangeProfiles.js";
 import { getTemplateTypes, getTemplatesForType } from "../generate/templateSelection.js";
@@ -73,6 +74,8 @@ async function runGenerate(
     );
   } else if (type === "Token Exchange") {
     await handleTokenExchangeProfile(templateDir, tenantDir, prompts);
+  } else if (type === "Log Stream") {
+    await handleLogStream(templateDir, tenantDir, basename(tenantDir), prompts);
   } else {
     assert(false, `No handler implemented for type: "${type}"`);
   }

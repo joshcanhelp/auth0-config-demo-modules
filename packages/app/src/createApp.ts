@@ -11,6 +11,7 @@ import {
   loadTenantUserSchema,
   getUserSchemaFields,
   createAuthenticationApi,
+  loadProjectConfig,
   loadTenantEnvFile,
   parseTenantFlag,
   type TokenCache,
@@ -30,6 +31,7 @@ import { TENANTS_DIR, listTenantNames } from "./tenantRegistry.js";
 import { renderClientListPage } from "./routes/client-list/handler.js";
 import { handleErrorPage } from "./routes/error-page/handler.js";
 import { handleAdminPage, handleAdminSwitch } from "./routes/admin/handler.js";
+import { handleLogStreamWebhook } from "./routes/log-stream-webhook/handler.js";
 
 declare module "express-serve-static-core" {
   interface Locals {
@@ -64,8 +66,9 @@ interface ActiveTenant {
 
 export async function createApp() {
   const projectRoot = process.cwd();
-  const baseUrl = resolveBaseUrl(process.env);
-  const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
+  const { localAppPort, deployedAppBaseUrl: deployedUrl } =
+    loadProjectConfig(projectRoot);
+  const baseUrl = resolveBaseUrl(process.env, localAppPort);
 
   const tenantUserSchema = await loadTenantUserSchema(projectRoot);
   const tenantUserSchemaFields = tenantUserSchema
@@ -201,6 +204,13 @@ export async function createApp() {
     });
   });
 
+  // Fires async from Auth0 (https://auth0.com/docs/customize/log-streams/custom-log-streams),
+  // with no session and no relationship to whichever tenant is currently active - so this is
+  // registered here, alongside /admin, rather than behind the active-tenant gate below.
+  app.post("/webhooks/auth0-log-stream", (request, response) => {
+    return handleLogStreamWebhook({ request, response, projectRoot });
+  });
+
   // Every other route needs an active tenant to do anything meaningful - redirect to /admin
   // until one is selected (e.g. right after a restart with no --tenant flag).
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -262,5 +272,6 @@ export async function createApp() {
     loginableClientMiddleware,
     createUsersClientMiddleware,
     readUsersClientMiddleware,
+    localAppPort,
   };
 }

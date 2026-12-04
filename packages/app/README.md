@@ -31,9 +31,11 @@ registers three routes that never vary across demos: `/` (the client list), `/er
   right after a restart with no `--tenant` flag.
 - Switching tenants re-reads that tenant's config from disk (clients, grants, `.auth0vant.json`'s
   `domain`, `_static`, etc.) and merges its `.env` into `process.env` without overwriting values
-  already set there - so process-level settings (`PORT`, `SESSION_SECRET`, `DEPLOYED_APP_URL`,
-  `TRUST_PROXY`) loaded at startup are never disturbed by a later switch, while per-tenant secrets
-  (`CLIENT_ID_<id>_SECRET`, ...) for the newly active tenant become available.
+  already set there - so process-level settings (`SESSION_SECRET`, `TRUST_PROXY`) loaded at
+  startup are never disturbed by a later switch, while per-tenant secrets (`CLIENT_ID_<id>_SECRET`,
+  ...) for the newly active tenant become available. The local port and deployed URL aren't part
+  of this at all - they come once, at startup, from the project's own root `.auth0vant.json` (see
+  the root README's "Project config"), independent of whichever tenant is active.
 - There is no persistence: a restart always comes back up with no tenant active (or whatever
   `--tenant` specifies), never whatever was last selected via `/admin`.
 
