@@ -1,11 +1,9 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import dotenv from "dotenv";
-import { isTenantType } from "./tenantType.js";
 
 export interface TenantEnv {
   TENANT_DOMAIN?: string;
-  TENANT_TYPE?: string;
   M2M_CLIENT_ID?: string;
   M2M_CLIENT_SECRET?: string;
 }
@@ -17,7 +15,6 @@ export interface ExistingTenant {
 
 const ENV_KEYS: (keyof TenantEnv)[] = [
   "TENANT_DOMAIN",
-  "TENANT_TYPE",
   "M2M_CLIENT_ID",
   "M2M_CLIENT_SECRET",
 ];
@@ -100,16 +97,11 @@ export async function writeTenantEnvValue(
 // tenant (see resolveClientCredentials in init.ts), so presence here implies they were valid at
 // that time - not that they still are.
 //
-// Domain is checked separately by the caller (see resolveTenantDomain in packages/tenant-config)
-// rather than here, since it's resolved from disk (resource-servers/, .auth0vant.json) rather
-// than from this env object.
+// Domain and tenant type are checked separately by the caller (see resolveTenantDomain and
+// resolveTenantType in packages/tenant-config) rather than here, since both are resolved from
+// disk (resource-servers/, .auth0vant.json) rather than from this env object.
 export function isTenantConfigured(env: TenantEnv): boolean {
-  return Boolean(
-    env.TENANT_TYPE &&
-    isTenantType(env.TENANT_TYPE) &&
-    env.M2M_CLIENT_ID &&
-    env.M2M_CLIENT_SECRET
-  );
+  return Boolean(env.M2M_CLIENT_ID && env.M2M_CLIENT_SECRET);
 }
 
 export async function listTenantDirectories(

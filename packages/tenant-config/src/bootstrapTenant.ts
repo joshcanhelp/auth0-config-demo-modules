@@ -5,16 +5,16 @@ import {
   createManagementApiClient,
   decodeJwtPayload,
   getClientCredentialsToken,
-  isTenantType,
   listTenantDirectories,
   loadTenantEnvFile,
   PromptSession,
   readTenantEnv,
   type ExistingTenant,
-  type TenantEnv,
+  type TenantType,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 import { resolveTenantDomain } from "./resolveTenantDomain.js";
+import { resolveTenantType } from "./resolveTenantType.js";
 
 export interface TenantContext {
   tenantName: string;
@@ -50,17 +50,22 @@ export interface BootstrapTenantOptions {
 }
 
 // Separated from bootstrapTenant so the check itself is testable without driving a real token
-// fetch - takes just what it needs to decide, not the whole TenantContext.
-export function assertWriteAccess(tenantName: string, env: TenantEnv): void {
+// fetch - takes just what it needs to decide, not the whole TenantContext. tenantType comes from
+// resolveTenantType (tenants/<name>/.auth0vant.json's "tenant_type"), not .env.
+export function assertWriteAccess(
+  tenantName: string,
+  tenantType: TenantType | undefined
+): void {
   assert(
-    env.TENANT_TYPE && isTenantType(env.TENANT_TYPE),
-    `tenants/${tenantName}/.env has an invalid TENANT_TYPE: "${env.TENANT_TYPE}" (expected PUSH or PULL)`
+    tenantType,
+    `tenants/${tenantName}/.auth0vant.json is missing or has an invalid "tenant_type" ` +
+      `(expected "PUSH" or "PULL")`
   );
   assert(
-    env.TENANT_TYPE === "PUSH",
+    tenantType === "PUSH",
     `"${tenantName}" is a PULL (read-only) tenant - this command writes to the tenant, so it ` +
-      `needs a PUSH tenant. Change TENANT_TYPE in tenants/${tenantName}/.env if this tenant ` +
-      `should allow writes.`
+      `needs a PUSH tenant. Change "tenant_type" in tenants/${tenantName}/.auth0vant.json if ` +
+      `this tenant should allow writes.`
   );
 }
 
@@ -146,7 +151,7 @@ export async function bootstrapTenant(
   );
 
   if (options?.requireWriteAccess) {
-    assertWriteAccess(tenantName, env);
+    assertWriteAccess(tenantName, resolveTenantType(tenantDir));
   }
 
   // Same on-disk cache the legacy scripts use (tenants/<name>/.management-token.json) - a fresh

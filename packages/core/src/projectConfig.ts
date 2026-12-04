@@ -33,8 +33,10 @@ export function loadProjectConfig(projectDir: string): ProjectConfig {
     return { localAppPort: DEFAULT_LOCAL_APP_PORT };
   }
 
-  const { local_app_port, deployed_app_base_url, slack_webhook_url } =
-    parsed as Record<string, unknown>;
+  const { local_app_port, deployed_app_base_url, slack_webhook_url } = parsed as Record<
+    string,
+    unknown
+  >;
   return {
     localAppPort:
       typeof local_app_port === "number" ? local_app_port : DEFAULT_LOCAL_APP_PORT,

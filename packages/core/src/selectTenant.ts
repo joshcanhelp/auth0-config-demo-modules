@@ -19,18 +19,26 @@ export interface TenantPathsWithOptionalType {
 
 const TENANTS_DIR = "./tenants";
 
-// Pure display convenience for the confirmation prompt below - the tenant's own domain, read
-// directly from its .auth0vant.json. The real source of truth (which also checks
-// resource-servers/*.json first) lives in tenant-config's resolveTenantDomain; duplicating that
-// whole priority order here isn't worth it just for a prompt's text.
-function readTenantDomainForPrompt(tenantDir: string): string | undefined {
+// A tenant's own .auth0vant.json, read directly rather than through tenant-config's
+// loadTenantConfigFile/resolveTenantDomain/resolveTenantType (which also check
+// resource-servers/*.json for domain, and merge in a tenants-root-shared .auth0vant.json) - core
+// can't import tenant-config without a circular package dependency, and this legacy selection
+// flow only needs its own tenant's domain and tenant_type, not that whole priority order.
+function readTenantConfigFile(tenantDir: string): Record<string, unknown> {
   try {
     const raw = readFileSync(join(tenantDir, ".auth0vant.json"), "utf-8");
-    const parsed = JSON.parse(raw) as { domain?: unknown };
-    return typeof parsed.domain === "string" ? parsed.domain : undefined;
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+function readTenantDomainForPrompt(tenantDir: string): string | undefined {
+  const domain = readTenantConfigFile(tenantDir).domain;
+  return typeof domain === "string" ? domain : undefined;
 }
 
 export function parseTenantFlag(): string | undefined {
@@ -43,10 +51,16 @@ export function parseTenantFlag(): string | undefined {
   return undefined;
 }
 
-function resolveTenantType(required: true): "PUSH" | "PULL";
-function resolveTenantType(required: false): "PUSH" | "PULL" | undefined;
-function resolveTenantType(required: boolean): "PUSH" | "PULL" | undefined {
-  const value = process.env.TENANT_TYPE;
+function resolveTenantType(tenantDir: string, required: true): "PUSH" | "PULL";
+function resolveTenantType(
+  tenantDir: string,
+  required: false
+): "PUSH" | "PULL" | undefined;
+function resolveTenantType(
+  tenantDir: string,
+  required: boolean
+): "PUSH" | "PULL" | undefined {
+  const value = readTenantConfigFile(tenantDir).tenant_type;
   if (value === "PUSH" || value === "PULL") {
     return value;
   }
@@ -54,7 +68,8 @@ function resolveTenantType(required: boolean): "PUSH" | "PULL" | undefined {
     return undefined;
   }
   console.error(
-    `Missing or invalid TENANT_TYPE in .env (expected "PUSH" or "PULL", got ${JSON.stringify(value)}).`
+    `Missing or invalid "tenant_type" in ${tenantDir}/.auth0vant.json (expected "PUSH" or ` +
+      `"PULL", got ${JSON.stringify(value)}).`
   );
   process.exit(1);
 }
@@ -101,8 +116,8 @@ export async function selectTenant(
   loadTenantEnvFile(tenantDir);
 
   const tenantType = requireTenantType
-    ? resolveTenantType(true)
-    : resolveTenantType(false);
+    ? resolveTenantType(tenantDir, true)
+    : resolveTenantType(tenantDir, false);
 
   if (!tenantFlag && tenantOptions.length > 1) {
     const domain = readTenantDomainForPrompt(tenantDir);

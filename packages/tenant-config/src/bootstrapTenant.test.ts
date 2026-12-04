@@ -40,19 +40,18 @@ describe("pickTenantName", () => {
 
 describe("assertWriteAccess", () => {
   it("does nothing for a PUSH tenant", () => {
-    expect(() => assertWriteAccess("my-tenant", { TENANT_TYPE: "PUSH" })).not.toThrow();
+    expect(() => assertWriteAccess("my-tenant", "PUSH")).not.toThrow();
   });
 
   it("throws for a PULL tenant", () => {
-    expect(() => assertWriteAccess("my-tenant", { TENANT_TYPE: "PULL" })).toThrow(
+    expect(() => assertWriteAccess("my-tenant", "PULL")).toThrow(
       /is a PULL \(read-only\) tenant/
     );
   });
 
-  it("throws when TENANT_TYPE is missing or invalid", () => {
-    expect(() => assertWriteAccess("my-tenant", {})).toThrow(/invalid TENANT_TYPE/);
-    expect(() => assertWriteAccess("my-tenant", { TENANT_TYPE: "bogus" })).toThrow(
-      /invalid TENANT_TYPE/
+  it("throws when tenant_type is missing", () => {
+    expect(() => assertWriteAccess("my-tenant", undefined)).toThrow(
+      /missing or has an invalid "tenant_type"/
     );
   });
 });

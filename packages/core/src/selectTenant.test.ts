@@ -35,19 +35,15 @@ beforeEach(() => {
   });
   process.argv = ["node", "script.ts"];
   mockReaddirSync.mockReturnValue(mockDirents as never);
-  mockReadFileSync.mockImplementation(() => {
-    throw new Error("ENOENT: no such file");
-  });
+  mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "PUSH" }));
   mockSelectPrompt.mockResolvedValue("tenant-a");
   mockConfirmPrompt.mockResolvedValue(true);
   mockDotenvConfig.mockReturnValue({});
-  process.env.TENANT_TYPE = "PUSH";
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   process.argv = originalArgv;
-  delete process.env.TENANT_TYPE;
 });
 
 describe("selectTenant", () => {
@@ -61,20 +57,22 @@ describe("selectTenant", () => {
       });
     });
 
-    it("returns tenantType from TENANT_TYPE env var", async () => {
-      process.env.TENANT_TYPE = "PULL";
+    it("returns tenantType from tenant_type in .auth0vant.json", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "PULL" }));
       const result = await selectTenant();
       expect(result.tenantType).toBe("PULL");
     });
 
-    it("exits with error when TENANT_TYPE is missing", async () => {
-      delete process.env.TENANT_TYPE;
+    it("exits with error when tenant_type is missing", async () => {
+      mockReadFileSync.mockImplementation(() => {
+        throw new Error("ENOENT: no such file");
+      });
       await expect(selectTenant()).rejects.toThrow("process.exit called");
       expect(process.exit).toHaveBeenCalledWith(1);
     });
 
-    it("exits with error when TENANT_TYPE is invalid", async () => {
-      process.env.TENANT_TYPE = "bogus";
+    it("exits with error when tenant_type is invalid", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "bogus" }));
       await expect(selectTenant()).rejects.toThrow("process.exit called");
       expect(process.exit).toHaveBeenCalledWith(1);
     });
@@ -96,7 +94,9 @@ describe("selectTenant", () => {
     });
 
     it("shows the tenant's domain (from its .auth0vant.json) in confirmation", async () => {
-      mockReadFileSync.mockReturnValue(JSON.stringify({ domain: "my-tenant.auth0.com" }));
+      mockReadFileSync.mockReturnValue(
+        JSON.stringify({ domain: "my-tenant.auth0.com", tenant_type: "PUSH" })
+      );
       await selectTenant();
       expect(mockConfirmPrompt).toHaveBeenCalledWith(
         expect.stringContaining("my-tenant.auth0.com")
@@ -124,21 +124,23 @@ describe("selectTenant", () => {
   });
 
   describe("requireTenantType: false", () => {
-    it("returns undefined tenantType when TENANT_TYPE is missing", async () => {
-      delete process.env.TENANT_TYPE;
+    it("returns undefined tenantType when tenant_type is missing", async () => {
+      mockReadFileSync.mockImplementation(() => {
+        throw new Error("ENOENT: no such file");
+      });
       const result = await selectTenant({ requireTenantType: false });
       expect(result.tenantType).toBeUndefined();
       expect(process.exit).not.toHaveBeenCalled();
     });
 
-    it("still returns tenantType when TENANT_TYPE is set", async () => {
-      process.env.TENANT_TYPE = "PULL";
+    it("still returns tenantType when tenant_type is set", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "PULL" }));
       const result = await selectTenant({ requireTenantType: false });
       expect(result.tenantType).toBe("PULL");
     });
 
-    it("exits with error when TENANT_TYPE is invalid", async () => {
-      process.env.TENANT_TYPE = "bogus";
+    it("exits with error when tenant_type is invalid", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "bogus" }));
       await expect(selectTenant({ requireTenantType: false })).rejects.toThrow(
         "process.exit called"
       );

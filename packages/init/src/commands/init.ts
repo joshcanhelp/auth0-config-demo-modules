@@ -7,7 +7,6 @@ import {
   buildDashboardUrl,
   getClientCredentialsTokenResponse,
   isTenantConfigured,
-  isTenantType,
   listTenantDirectories,
   PromptSession,
   printBanner,
@@ -24,6 +23,7 @@ import {
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { writeTenantConfigValue } from "auth0-config-demo-modules/packages/tenant-config/src/tenantConfigFile.js";
 import { resolveTenantDomain } from "auth0-config-demo-modules/packages/tenant-config/src/resolveTenantDomain.js";
+import { resolveTenantType } from "auth0-config-demo-modules/packages/tenant-config/src/resolveTenantType.js";
 import { buildProjectEslintConfig } from "../buildProjectEslintConfig.js";
 import {
   buildProjectPackageJson,
@@ -120,7 +120,8 @@ async function determineTenantToConfigure(
   const incomplete = existingTenants.find(
     (tenant) =>
       !isTenantConfigured(tenant.env) ||
-      !resolveTenantDomain(join(tenantsRoot, tenant.name))
+      !resolveTenantDomain(join(tenantsRoot, tenant.name)) ||
+      !resolveTenantType(join(tenantsRoot, tenant.name))
   );
   if (incomplete) {
     printStepInfo(
@@ -240,8 +241,8 @@ async function resolveClientCredentials(
 
       if (choice === "quit") {
         throw new Error(
-          "Stopped - to change this tenant to PUSH, edit TENANT_TYPE in its .env, then run " +
-            "init again."
+          'Stopped - to change this tenant to PUSH, edit "tenant_type" in its ' +
+            ".auth0vant.json, then run init again."
         );
       }
       if (choice === "retry") {
@@ -317,14 +318,8 @@ export function registerInitCommand(program: Command): void {
         const existingEnv: TenantEnv =
           existingTenants.find((tenant) => tenant.name === tenantName)?.env ?? {};
 
-        let tenantType = existingEnv.TENANT_TYPE;
-        if (tenantType) {
-          assert(
-            isTenantType(tenantType),
-            `tenants/${tenantName}/.env has an invalid TENANT_TYPE: "${tenantType}" ` +
-              `(expected PUSH or PULL)`
-          );
-        } else {
+        let tenantType: TenantType | undefined = resolveTenantType(tenantDir);
+        if (!tenantType) {
           printStepInfo(
             "PUSH projects can deploy config changes to the tenant; PULL projects only ever " +
               "read from it."
@@ -334,7 +329,10 @@ export function registerInitCommand(program: Command): void {
             TENANT_TYPE_OPTIONS
           );
         }
-        await writeTenantEnvValue(tenantDir, "TENANT_TYPE", tenantType as TenantType);
+        // tenants/<name>/.auth0vant.json's "tenant_type" is what every command resolves against
+        // going forward - see resolveTenantType. Not written to .env at all (unlike "domain",
+        // which also keeps a human-readable TENANT_DOMAIN copy there).
+        await writeTenantConfigValue(tenantDir, "tenant_type", tenantType);
         printStepDone(`Tenant type: ${chalk.cyan(tenantType)}`);
 
         const knownDomain = resolveTenantDomain(tenantDir) ?? existingEnv.TENANT_DOMAIN;
