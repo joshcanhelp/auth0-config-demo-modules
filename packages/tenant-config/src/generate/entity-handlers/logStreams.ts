@@ -12,6 +12,57 @@ export function deriveLogStreamName(templateDir: string): string {
   return parts.slice(1).join(" > ");
 }
 
+interface CategoryFilter {
+  type: "category";
+  name: string;
+}
+
+interface FilterPreset {
+  label: string;
+  filters?: CategoryFilter[];
+}
+
+const category = (name: string): CategoryFilter => ({ type: "category", name });
+
+// auth.ancillary.* shows up in some Auth0 docs/SDKs but the Management API itself rejects it
+// (400) - left out here so every preset is actually deployable as-is.
+const FAILURE_CATEGORIES = [
+  "auth.login.fail",
+  "auth.logout.fail",
+  "auth.signup.fail",
+  "auth.silent_auth.fail",
+  "auth.token_exchange.fail",
+  "management.fail",
+  "user.fail",
+  "other",
+];
+
+const SUCCESS_CATEGORIES = [
+  "auth.login.success",
+  "auth.logout.success",
+  "auth.signup.success",
+  "auth.silent_auth.success",
+  "auth.token_exchange.success",
+  "management.success",
+  "user.success",
+  "user.notification",
+];
+
+export const FILTER_PRESETS: FilterPreset[] = [
+  { label: "No filters (send every event)" },
+  { label: "Errors and warnings only", filters: FAILURE_CATEGORIES.map(category) },
+  { label: "Successes only", filters: SUCCESS_CATEGORIES.map(category) },
+  // Everything except management.success, which fires on every single Management API call and
+  // tends to dwarf every other category in volume - a practical middle ground between "no
+  // filters" (can flood Slack) and the narrower presets above.
+  {
+    label: "Everything except noisy Management API successes",
+    filters: [...FAILURE_CATEGORIES, ...SUCCESS_CATEGORIES]
+      .filter((name) => name !== "management.success")
+      .map(category),
+  },
+];
+
 export async function handleLogStream(
   templateDir: string,
   tenantDir: string,
@@ -36,6 +87,11 @@ export async function handleLogStream(
   const logStreamsDir = join(tenantDir, "log-streams");
   const outputPath = join(logStreamsDir, `${name}.json`);
   assert(!existsSync(outputPath), `File already exists: ${outputPath}`);
+
+  const filterPreset = await prompts.select(
+    "Which events should this stream forward?",
+    FILTER_PRESETS.map((preset) => ({ label: preset.label, value: preset }))
+  );
 
   const { deployedAppBaseUrl } = loadProjectConfig(process.cwd());
   assert(
@@ -68,6 +124,7 @@ export async function handleLogStream(
       ),
       ...(httpAuthorization && { httpAuthorization }),
     },
+    ...(filterPreset.filters && { filters: filterPreset.filters }),
   };
 
   if (!existsSync(logStreamsDir)) {

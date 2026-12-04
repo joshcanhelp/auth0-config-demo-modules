@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
-import { deriveLogStreamName, handleLogStream } from "./logStreams.js";
+import { FILTER_PRESETS, deriveLogStreamName, handleLogStream } from "./logStreams.js";
 
 vi.mock("node:fs", () => ({
   existsSync: vi.fn(),
@@ -17,9 +17,13 @@ const mockMkdirSync = vi.mocked(mkdirSync);
 const mockReadFileSync = vi.mocked(readFileSync);
 const mockWriteFileSync = vi.mocked(writeFileSync);
 
+const [NO_FILTERS, ERRORS_AND_WARNINGS, SUCCESSES_ONLY, EXCEPT_NOISY_SUCCESSES] =
+  FILTER_PRESETS;
+
 function fakePrompts(): PromptSession {
   return {
     text: vi.fn().mockResolvedValue(""),
+    select: vi.fn().mockResolvedValue(NO_FILTERS),
   } as unknown as PromptSession;
 }
 
@@ -31,7 +35,6 @@ const template = {
     httpEndpoint: "{{DEPLOYED_APP_URL}}/webhooks/auth0-log-stream",
     httpCustomHeaders: [],
   },
-  filters: [{ type: "category", name: "other" }],
   isPriority: false,
 };
 
@@ -94,6 +97,67 @@ describe("handleLogStream", () => {
       "https://discounttire-dev.example.com/webhooks/auth0-log-stream"
     );
     expect(output.sink.httpAuthorization).toBeUndefined();
+  });
+
+  it("asks which events to forward and omits filters for the 'no filters' preset", async () => {
+    const prompts = fakePrompts();
+    await handleLogStream(
+      "/templates/Log Stream > Slack Webhook",
+      "/tenants/demo",
+      "demo",
+      prompts
+    );
+    expect(prompts.select).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.arrayContaining(
+        FILTER_PRESETS.map((preset) =>
+          expect.objectContaining({ label: preset.label, value: preset })
+        )
+      )
+    );
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(JSON.parse(contents as string).filters).toBeUndefined();
+  });
+
+  it("applies the errors-and-warnings preset's categories", async () => {
+    const prompts = fakePrompts();
+    vi.mocked(prompts.select).mockResolvedValue(ERRORS_AND_WARNINGS);
+    await handleLogStream(
+      "/templates/Log Stream > Slack Webhook",
+      "/tenants/demo",
+      "demo",
+      prompts
+    );
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(JSON.parse(contents as string).filters).toEqual(ERRORS_AND_WARNINGS.filters);
+  });
+
+  it("applies the successes-only preset's categories", async () => {
+    const prompts = fakePrompts();
+    vi.mocked(prompts.select).mockResolvedValue(SUCCESSES_ONLY);
+    await handleLogStream(
+      "/templates/Log Stream > Slack Webhook",
+      "/tenants/demo",
+      "demo",
+      prompts
+    );
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(JSON.parse(contents as string).filters).toEqual(SUCCESSES_ONLY.filters);
+  });
+
+  it("excludes management.success from the 'except noisy successes' preset", async () => {
+    const prompts = fakePrompts();
+    vi.mocked(prompts.select).mockResolvedValue(EXCEPT_NOISY_SUCCESSES);
+    await handleLogStream(
+      "/templates/Log Stream > Slack Webhook",
+      "/tenants/demo",
+      "demo",
+      prompts
+    );
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    const filters = JSON.parse(contents as string).filters as Array<{ name: string }>;
+    expect(filters.map((f) => f.name)).not.toContain("management.success");
+    expect(filters.map((f) => f.name)).toContain("management.fail");
   });
 
   it("uses the provided name over the default", async () => {
