@@ -1,8 +1,8 @@
 # auth0-demo-tenant-config
 
 The `demo validate`, `demo validate-list`, `demo pull`, `demo generate`, `demo push`,
-`demo report`, and `demo watch` commands - everything to do with managing a tenant's config as
-local files, outside of a push/deploy.
+`demo report`, `demo watch`, and `demo fix` commands - everything to do with managing a tenant's
+config as local files, outside of a push/deploy.
 
 `watch` is still a stub. `deploy` isn't part of this package - its logic still lives at the repo
 root (`src/deploy`) and is unaffected by it. See `projects/003 Restructure.md` for the full plan
@@ -220,3 +220,16 @@ command to refresh it.
 - `demo report user-schema` - a report of the project's `user-schema.ts` field definitions (the
   same file `createApp.ts` loads at runtime). Not tenant-specific - no `--tenant` flag, and throws
   if the project has no `user-schema.ts`.
+
+## `fix`
+
+One nested subcommand per kind of fix - like `report`, these only ever read and write local
+files; none of them touch the Management API. Run `demo push` afterward to deploy whatever
+changed.
+
+- `demo fix app-urls` - adds this app's callback/logout/origin URLs to every local client under
+  `tenants/<tenant>/clients/` that's missing them, for both the dev URL (`APP_URL`/`PORT` in that
+  tenant's `.env`) and the deployed one (`DEPLOYED_APP_URL`, if set) - the same URLs
+  `entityRegistry.ts`'s `clients.afterCreate` adds for a brand-new client on import, applied here
+  to clients that already exist locally. A client already up to date is left untouched.
+  - `--tenant <name>` - skips interactive tenant selection.

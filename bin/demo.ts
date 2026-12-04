@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { registerBulkImportCommand } from "auth0-config-demo-modules/packages/bulk-import/src/index.js";
 import { registerInitCommand } from "auth0-config-demo-modules/packages/init/src/index.js";
 import {
+  registerFixCommand,
   registerGenerateCommand,
   registerPullCommand,
   registerPushCommand,
@@ -49,6 +50,7 @@ registerGenerateCommand(program);
 registerPushCommand(program);
 registerReportCommand(program);
 registerWatchCommand(program);
+registerFixCommand(program);
 registerBulkImportCommand(program);
 
 program.parse();
