@@ -7,7 +7,11 @@ describe("formatLogEventLine", () => {
     const line = formatLogEventLine(
       {
         log_id: "90020261204000000000000000000001",
-        data: { type: "s", user_name: "jane@example.com", date: "2026-12-04T10:00:00.000Z" },
+        data: {
+          type: "s",
+          user_name: "jane@example.com",
+          date: "2026-12-04T10:00:00.000Z",
+        },
       },
       "tenant-a"
     );

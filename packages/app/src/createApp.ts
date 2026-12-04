@@ -207,7 +207,10 @@ export async function createApp() {
   // Fires async from Auth0 (https://auth0.com/docs/customize/log-streams/custom-log-streams),
   // with no session and no relationship to whichever tenant is currently active - so this is
   // registered here, alongside /admin, rather than behind the active-tenant gate below.
-  app.post("/webhooks/auth0-log-stream", (request, response) => {
+  // :tenantName is optional ({/...} - Express 5/path-to-regexp@8 syntax, not the old "?" suffix)
+  // so a log stream generated before this existed still reaches the handler, which falls back to
+  // matching the event's hostname when the segment isn't present.
+  app.post("/webhooks/auth0-log-stream{/:tenantName}", (request, response) => {
     return handleLogStreamWebhook({ request, response, projectRoot });
   });
 

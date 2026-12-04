@@ -118,10 +118,9 @@ export async function handleLogStream(
     name,
     sink: {
       ...sink,
-      httpEndpoint: (sink.httpEndpoint as string).replace(
-        "{{DEPLOYED_APP_URL}}",
-        deployedAppBaseUrl
-      ),
+      httpEndpoint: (sink.httpEndpoint as string)
+        .replace("{{DEPLOYED_APP_URL}}", deployedAppBaseUrl)
+        .replace("{{TENANT_NAME}}", tenantName),
       ...(httpAuthorization && { httpAuthorization }),
     },
     ...(filterPreset.filters && { filters: filterPreset.filters }),

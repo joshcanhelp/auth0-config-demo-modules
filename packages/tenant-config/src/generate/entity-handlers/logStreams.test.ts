@@ -32,7 +32,7 @@ const template = {
   type: "http",
   sink: {
     httpContentFormat: "JSONARRAY",
-    httpEndpoint: "{{DEPLOYED_APP_URL}}/webhooks/auth0-log-stream",
+    httpEndpoint: "{{DEPLOYED_APP_URL}}/webhooks/auth0-log-stream/{{TENANT_NAME}}",
     httpCustomHeaders: [],
   },
   isPriority: false,
@@ -94,7 +94,7 @@ describe("handleLogStream", () => {
     const output = JSON.parse(contents as string);
     expect(output.name).toBe("demo - Slack Alerts");
     expect(output.sink.httpEndpoint).toBe(
-      "https://discounttire-dev.example.com/webhooks/auth0-log-stream"
+      "https://discounttire-dev.example.com/webhooks/auth0-log-stream/demo"
     );
     expect(output.sink.httpAuthorization).toBeUndefined();
   });

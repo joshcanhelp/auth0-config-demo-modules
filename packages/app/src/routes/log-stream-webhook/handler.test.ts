@@ -16,9 +16,14 @@ vi.mock("node:fs", () => ({
   readFileSync: vi.fn((filePath: string) => files[filePath] ?? ""),
 }));
 
-function makeReq(body: unknown, headers: Record<string, string> = {}) {
+function makeReq(
+  body: unknown,
+  headers: Record<string, string> = {},
+  params: Record<string, string> = {}
+) {
   return {
     body,
+    params,
     get: (name: string) => headers[name.toLowerCase()],
   };
 }
@@ -175,6 +180,52 @@ describe("handleLogStreamWebhook", () => {
     expect(lines[0]).toContain("tenant-a");
     expect(lines[1]).toContain("tenant-b");
     expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it("trusts the :tenantName route param over hostname matching when it names a real tenant", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { handleLogStreamWebhook } = await import("./handler.js");
+
+    // hostname points at tenant-a, but the route says tenant-b - the route wins.
+    const req = makeReq(
+      [{ data: { type: "s", hostname: "tenant-a.us.auth0.com" } }],
+      {},
+      { tenantName: "tenant-b" }
+    );
+    const res = makeRes();
+    await handleLogStreamWebhook({
+      request: req as never,
+      response: res as never,
+      projectRoot: "/project",
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(body.text).toContain("tenant-b");
+    expect(body.text).not.toContain("tenant-a");
+  });
+
+  it("falls back to hostname matching when the :tenantName route param isn't a real tenant", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { handleLogStreamWebhook } = await import("./handler.js");
+
+    const req = makeReq(
+      [{ data: { type: "s", hostname: "tenant-a.us.auth0.com" } }],
+      {},
+      { tenantName: "not-a-real-tenant" }
+    );
+    const res = makeRes();
+    await handleLogStreamWebhook({
+      request: req as never,
+      response: res as never,
+      projectRoot: "/project",
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(body.text).toContain("tenant-a");
   });
 
   it("returns 502 when the Slack request fails", async () => {

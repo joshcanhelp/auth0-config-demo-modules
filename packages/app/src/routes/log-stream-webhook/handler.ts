@@ -10,8 +10,11 @@ import { listTenantDomains, resolveTenantName } from "./resolveTenantName.js";
 // https://auth0.com/docs/customize/log-streams/custom-log-streams - Auth0 POSTs a JSON array of
 // log events to this endpoint (each wrapped as { log_id, data: {...} } - see formatEvent.ts).
 // There's no per-request tenant context (no session, and this instance can have more than one
-// tenant active across its lifetime), so every event is tagged with its source tenant by
-// matching its data.hostname against each tenant's own config.
+// tenant active across its lifetime), so every event needs to be tagged with its source tenant.
+// Each generated log stream's URL now carries its own tenant name (an optional :tenantName route
+// param - see createApp.ts), which is trusted directly when it names a real tenant directory;
+// a stream generated before that existed (or a typo'd/unknown name) falls back to matching the
+// event's data.hostname against each tenant's own config, same as before.
 export async function handleLogStreamWebhook({
   request,
   response,
@@ -29,7 +32,8 @@ export async function handleLogStreamWebhook({
 
   if (!slackWebhookUrl) {
     response.status(500).json({
-      error: 'No Slack webhook URL configured. Set "slack_webhook_url" in .auth0vant.json.',
+      error:
+        'No Slack webhook URL configured. Set "slack_webhook_url" in .auth0vant.json.',
     });
     return;
   }
@@ -53,13 +57,30 @@ export async function handleLogStreamWebhook({
       : null;
 
   if (events === null) {
-    response.status(400).json({ error: "Expected a JSON array or object of log events." });
+    response
+      .status(400)
+      .json({ error: "Expected a JSON array or object of log events." });
     return;
   }
 
-  const tenants = listTenantDomains(tenantsRoot, listTenantNames());
+  const knownTenantNames = listTenantNames();
+  const routeTenantName = request.params.tenantName;
+  const trustedRouteTenant =
+    typeof routeTenantName === "string" && knownTenantNames.includes(routeTenantName)
+      ? routeTenantName
+      : undefined;
+
+  // Skip the hostname-matching lookup entirely when the URL already names a real tenant - no
+  // need to read every tenant's config just to re-derive something we were already told.
+  const tenants = trustedRouteTenant
+    ? []
+    : listTenantDomains(tenantsRoot, knownTenantNames);
+
   const lines = (events as Auth0LogEvent[]).map((event) =>
-    formatLogEventLine(event, resolveTenantName(event.data?.hostname, tenants))
+    formatLogEventLine(
+      event,
+      trustedRouteTenant ?? resolveTenantName(event.data?.hostname, tenants)
+    )
   );
 
   try {
