@@ -2,7 +2,10 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import process from "node:process";
-import type { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
+import {
+  loadProjectConfig,
+  type PromptSession,
+} from "auth0-config-demo-modules/packages/core/src/index.js";
 
 export function deriveLogStreamName(templateDir: string): string {
   const parts = basename(templateDir).split(" > ");
@@ -34,10 +37,11 @@ export async function handleLogStream(
   const outputPath = join(logStreamsDir, `${name}.json`);
   assert(!existsSync(outputPath), `File already exists: ${outputPath}`);
 
-  const deployedUrl = process.env.DEPLOYED_APP_URL?.replace(/\/$/, "");
+  const { deployedAppBaseUrl } = loadProjectConfig(process.cwd());
   assert(
-    deployedUrl,
-    "DEPLOYED_APP_URL must be set to generate a log stream's webhook endpoint."
+    deployedAppBaseUrl,
+    "deployed_app_base_url must be set in the project's root .auth0vant.json to generate a " +
+      "log stream's webhook endpoint."
   );
 
   const sink = template.sink as Record<string, unknown>;
@@ -60,7 +64,7 @@ export async function handleLogStream(
       ...sink,
       httpEndpoint: (sink.httpEndpoint as string).replace(
         "{{DEPLOYED_APP_URL}}",
-        deployedUrl
+        deployedAppBaseUrl
       ),
       ...(httpAuthorization && { httpAuthorization }),
     },

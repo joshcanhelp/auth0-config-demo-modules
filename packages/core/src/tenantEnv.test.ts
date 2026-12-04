@@ -114,31 +114,31 @@ describe("loadTenantEnvFile", () => {
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
-    delete process.env.PORT;
-    delete process.env.DEPLOYED_APP_URL;
+    delete process.env.AUTH0_LOG;
+    delete process.env.CLIENT_ID_abc123_SECRET;
   });
 
   it("loads every value from the tenant's .env file into process.env", async () => {
     dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
     await writeFile(
       join(dir, ".env"),
-      'PORT=7387\nDEPLOYED_APP_URL="https://example.com"\n'
+      'AUTH0_LOG="debug"\nCLIENT_ID_abc123_SECRET="shh"\n'
     );
 
     loadTenantEnvFile(dir);
 
-    expect(process.env.PORT).toBe("7387");
-    expect(process.env.DEPLOYED_APP_URL).toBe("https://example.com");
+    expect(process.env.AUTH0_LOG).toBe("debug");
+    expect(process.env.CLIENT_ID_abc123_SECRET).toBe("shh");
   });
 
   it("doesn't override a value already set in process.env", async () => {
     dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
-    await writeFile(join(dir, ".env"), "PORT=7387\n");
-    process.env.PORT = "9999";
+    await writeFile(join(dir, ".env"), 'AUTH0_LOG="debug"\n');
+    process.env.AUTH0_LOG = "silent";
 
     loadTenantEnvFile(dir);
 
-    expect(process.env.PORT).toBe("9999");
+    expect(process.env.AUTH0_LOG).toBe("silent");
   });
 });
 

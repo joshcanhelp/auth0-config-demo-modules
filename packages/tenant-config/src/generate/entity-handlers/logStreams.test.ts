@@ -42,19 +42,27 @@ describe("deriveLogStreamName", () => {
   });
 });
 
+const projectConfig = {
+  deployed_app_base_url: "https://discounttire-dev.example.com",
+};
+
 describe("handleLogStream", () => {
   beforeEach(() => {
     mockExistsSync.mockImplementation(
-      (path) => typeof path === "string" && path.endsWith("log-stream.json")
+      (path) =>
+        typeof path === "string" &&
+        (path.endsWith("log-stream.json") || path.endsWith(".auth0vant.json"))
     );
-    mockReadFileSync.mockReturnValue(JSON.stringify(template));
-    process.env.DEPLOYED_APP_URL = "https://discounttire-dev.example.com";
+    mockReadFileSync.mockImplementation((path) =>
+      typeof path === "string" && path.endsWith(".auth0vant.json")
+        ? JSON.stringify(projectConfig)
+        : JSON.stringify(template)
+    );
     delete process.env.LOG_STREAM_AUTH_TOKEN;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    delete process.env.DEPLOYED_APP_URL;
     delete process.env.LOG_STREAM_AUTH_TOKEN;
   });
 
@@ -144,8 +152,10 @@ describe("handleLogStream", () => {
     ).rejects.toThrow(/File already exists/);
   });
 
-  it("throws when DEPLOYED_APP_URL is not set", async () => {
-    delete process.env.DEPLOYED_APP_URL;
+  it("throws when deployed_app_base_url is not set in the project's .auth0vant.json", async () => {
+    mockExistsSync.mockImplementation(
+      (path) => typeof path === "string" && path.endsWith("log-stream.json")
+    );
     await expect(
       handleLogStream(
         "/templates/Log Stream > Slack Webhook",
@@ -153,7 +163,7 @@ describe("handleLogStream", () => {
         "demo",
         fakePrompts()
       )
-    ).rejects.toThrow(/DEPLOYED_APP_URL/);
+    ).rejects.toThrow(/deployed_app_base_url/);
   });
 
   it("creates the log-streams directory when it does not exist", async () => {

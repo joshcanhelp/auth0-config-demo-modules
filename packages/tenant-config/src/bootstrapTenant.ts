@@ -127,9 +127,10 @@ export async function bootstrapTenant(
     explicitName
   );
   // Loads the whole .env file into process.env - not just the TENANT_* /M2M_* keys readTenantEnv
-  // parses below - so anything downstream that reads an env var directly (e.g. clients'
-  // afterCreate hook reading PORT/DEPLOYED_APP_URL to build callback URLs) sees this tenant's
-  // values instead of falling back to a default.
+  // parses below - so anything downstream that reads an env var directly (e.g. a
+  // CLIENT_ID_<id>_SECRET) sees this tenant's values instead of falling back to a default. The
+  // local port and deployed URL aren't among these - they come from the project's own root
+  // .auth0vant.json (loadProjectConfig), independent of whichever tenant this resolves.
   loadTenantEnvFile(tenantDir);
   const env = await readTenantEnv(tenantDir);
   const domain = resolveTenantDomain(tenantDir);

@@ -16,6 +16,7 @@ import type { AssetTypes } from "auth0-deploy-cli/lib/types.js";
 import { getClientCredentialsToken } from "../../packages/core/src/clientCredentials.js";
 import { withRetryOnInsufficientScope } from "../auth0/withRetryOnInsufficientScope.js";
 import { createFileCache } from "../../packages/core/src/fileCache.js";
+import { loadProjectConfig } from "../../packages/core/src/projectConfig.js";
 import { selectPrompt } from "../../packages/core/src/selectPrompt.js";
 import { buildAppUrls } from "../../packages/tenant-config/src/clientUrls.js";
 import type { AppUrls } from "../../packages/tenant-config/src/clientUrls.js";
@@ -36,19 +37,15 @@ if (tenantType === "PULL") {
   process.exit(1);
 }
 
-const { M2M_CLIENT_ID, M2M_CLIENT_SECRET, PORT, DEPLOYED_APP_URL } = process.env;
+const { M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
 const TENANT_DOMAIN = resolveTenantDomain(tenantDir);
+const { localAppPort, deployedAppBaseUrl } = loadProjectConfig(process.cwd());
 
 if (!TENANT_DOMAIN || !M2M_CLIENT_ID || !M2M_CLIENT_SECRET) {
   console.error(
     "Missing required environment variables, or no domain could be resolved for this " +
       "tenant (checked resource-servers/ and .auth0vant.json). Please check your .env file."
   );
-  process.exit(1);
-}
-
-if (!PORT) {
-  console.error("PORT is required to generate callback URLs.");
   process.exit(1);
 }
 
@@ -633,13 +630,13 @@ async function importClients(): Promise<void> {
         readFileSync(join(clientsDir, exportedFile), "utf-8")
       ) as Record<string, unknown>;
 
-      client = applyUrls(client, buildAppUrls(`http://localhost:${PORT}`, clientId));
+      client = applyUrls(
+        client,
+        buildAppUrls(`http://localhost:${localAppPort}`, clientId)
+      );
 
-      if (DEPLOYED_APP_URL) {
-        client = applyUrls(
-          client,
-          buildAppUrls(DEPLOYED_APP_URL.replace(/\/$/, ""), clientId)
-        );
+      if (deployedAppBaseUrl) {
+        client = applyUrls(client, buildAppUrls(deployedAppBaseUrl, clientId));
       }
 
       writeFileSync(

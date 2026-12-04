@@ -69,8 +69,8 @@ async function writeEnvLines(envPath: string, lines: string[]): Promise<void> {
 
 // Loads every value in tenants/<name>/.env into process.env - not just the fixed TenantEnv keys
 // readTenantEnv parses, but anything a command further down might read directly off process.env
-// (PORT, DEPLOYED_APP_URL, a CLIENT_ID_<id>_SECRET, ...). Never overrides a value already set
-// there (e.g. from the shell), same as dotenv's own default.
+// (a CLIENT_ID_<id>_SECRET, SESSION_TRANSFER_SUBJECT_TOKEN_TYPE, ...). Never overrides a value
+// already set there (e.g. from the shell), same as dotenv's own default.
 export function loadTenantEnvFile(tenantDir: string): void {
   dotenv.config({ path: join(tenantDir, ".env"), quiet: true });
 }
