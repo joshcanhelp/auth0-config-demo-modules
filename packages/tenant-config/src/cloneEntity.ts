@@ -57,7 +57,9 @@ export async function cloneEntity(
 ): Promise<string[]> {
   const cloned: string[] = [];
   for (const baseFileName of await localFileNames(sourceTenantDir, entity)) {
-    cloned.push(await cloneSingleFile(sourceTenantDir, destTenantDir, entity, baseFileName));
+    cloned.push(
+      await cloneSingleFile(sourceTenantDir, destTenantDir, entity, baseFileName)
+    );
   }
   return cloned;
 }

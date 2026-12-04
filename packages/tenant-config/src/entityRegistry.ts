@@ -87,7 +87,12 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
         : withLocalUrls;
     },
     identifierField: "client_id",
-    clearArraysOnClone: ["callbacks", "allowed_logout_urls", "allowed_origins", "web_origins"],
+    clearArraysOnClone: [
+      "callbacks",
+      "allowed_logout_urls",
+      "allowed_origins",
+      "web_origins",
+    ],
     fileName: (record) => String(record.name),
   },
   {

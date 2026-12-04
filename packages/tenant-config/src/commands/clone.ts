@@ -160,7 +160,9 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
   let sourceTenantName: string | undefined = options.from;
 
   if (options.file && options.file.length > 0) {
-    fileTargets = options.file.map((path) => resolveFileTarget(resolve(path), tenantsRoot));
+    fileTargets = options.file.map((path) =>
+      resolveFileTarget(resolve(path), tenantsRoot)
+    );
     const [first, ...rest] = fileTargets;
     assert(
       rest.every((target) => target.tenantName === first.tenantName),
@@ -182,7 +184,8 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
   const existingNames = (await listTenantDirectories(tenantsRoot)).map(
     (tenant) => tenant.name
   );
-  const destName = options.to ?? (await prompts.text("New tenant folder name to clone into"));
+  const destName =
+    options.to ?? (await prompts.text("New tenant folder name to clone into"));
   assert(
     isValidCloneTenantName(destName),
     `Tenant folder name can only contain letters, numbers, "-", and "_" - got "${destName}"`
@@ -231,8 +234,14 @@ export function registerCloneCommand(program: Command): void {
       "Clone an existing tenant's local config into a brand-new tenant directory, stripping " +
         "identifiers so every copied record is ready to import as new."
     )
-    .option("--from <tenant>", "source tenant directory name (skips interactive selection)")
-    .option("--to <name>", "new tenant directory name to clone into (skips interactive prompt)")
+    .option(
+      "--from <tenant>",
+      "source tenant directory name (skips interactive selection)"
+    )
+    .option(
+      "--to <name>",
+      "new tenant directory name to clone into (skips interactive prompt)"
+    )
     .option("--file <path...>", "clone only these existing local files")
     .option("--entity <name...>", "clone every local file for these entity types")
     .option(

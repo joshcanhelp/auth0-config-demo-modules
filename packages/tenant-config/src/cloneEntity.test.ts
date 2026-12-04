@@ -17,7 +17,12 @@ const fakeEntity: EntityDefinition = {
 
 const fakeClientEntityWithUrlFields: EntityDefinition = {
   ...fakeEntity,
-  clearArraysOnClone: ["callbacks", "allowed_logout_urls", "allowed_origins", "web_origins"],
+  clearArraysOnClone: [
+    "callbacks",
+    "allowed_logout_urls",
+    "allowed_origins",
+    "web_origins",
+  ],
 };
 
 const fakeActionEntity: EntityDefinition = {
@@ -145,7 +150,11 @@ describe("cloneSingleFile", () => {
     await mkdir(join(sourceDir, "clients"), { recursive: true });
     await writeFile(
       join(sourceDir, "clients", "M2M App.json"),
-      JSON.stringify({ client_id: "abc123", name: "M2M App", app_type: "non_interactive" })
+      JSON.stringify({
+        client_id: "abc123",
+        name: "M2M App",
+        app_type: "non_interactive",
+      })
     );
 
     const filePath = await cloneSingleFile(
