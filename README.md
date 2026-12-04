@@ -13,13 +13,20 @@ Rough notes on how to get started with a new tenant:
 TENANT_DOMAIN="tenant.region.auth0.com"
 M2M_CLIENT_ID="CLIENT_ID"
 M2M_CLIENT_SECRET="CLIENT_SECRET"
-TENANT_TYPE="PUSH" # or "PULL" for a read-only tenant
-
-AUTH0_LOG="debug"
 ```
 
-5. Run `npm run export`, confirm the tenant domain, and select "All"
-6. If everything is hooked up, you should see several directories appear
+5. Create a `.auth0vant.json` in that same tenant directory with its type:
+
+```json
+{
+  "tenant_type": "PUSH"
+}
+```
+
+(`"PULL"` instead for a read-only tenant.)
+
+6. Run `npm run export`, confirm the tenant domain, and select "All"
+7. If everything is hooked up, you should see several directories appear
 
 ### Project config
 
@@ -38,9 +45,21 @@ settings for the app itself - the same app regardless of which tenant is active:
   when adding a client's callback/logout/origin URLs (see `demo fix app-urls` in
   `packages/tenant-config`'s README) and when checking a client for missing ones at startup.
 
+### Debug logging
+
+Set `AUTH0_LOG=debug` when running a command to see low-level detail (e.g. which fields a
+read/write stripped) that's otherwise too noisy to print by default:
+
+```bash
+AUTH0_LOG=debug npm run push -- --tenant <name>
+```
+
+This is a one-off runtime flag, not project config - it isn't read from any tenant's `.env` or
+`.auth0vant.json`.
+
 ## Commands
 
-All CLI commands that interact with a tenant prompt for tenant selection unless `--tenant <name>` is passed. The flag matches the tenant directory name exactly (e.g. `--tenant my-tenant` matches `tenants/my-tenant`). If only one tenant directory exists, selection is skipped automatically. Every tenant's `.env` must set `TENANT_TYPE` to `PUSH` or `PULL` for commands that export from or import to a tenant (`export`, `import`, `watch`). `validate`, `generate`, and `report` only read local files (and, for `generate`, write new ones), so none of them requires `TENANT_TYPE`. Serving the app (`serve.ts`) does not require `TENANT_TYPE`, doesn't prompt, and isn't limited to one tenant for its whole run - see below.
+All CLI commands that interact with a tenant prompt for tenant selection unless `--tenant <name>` is passed. The flag matches the tenant directory name exactly (e.g. `--tenant my-tenant` matches `tenants/my-tenant`). If only one tenant directory exists, selection is skipped automatically. Every tenant's own `.auth0vant.json` must set `tenant_type` to `PUSH` or `PULL` for commands that export from or import to a tenant (`export`, `import`, `watch`). `validate`, `generate`, and `report` only read local files (and, for `generate`, write new ones), so none of them requires `tenant_type`. Serving the app (`serve.ts`) does not require `tenant_type`, doesn't prompt, and isn't limited to one tenant for its whole run - see below.
 
 ### Skipping entities
 

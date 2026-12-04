@@ -47,9 +47,9 @@ In the project folder:
 
 In `tenants/<name>/`:
 
-- `.env` - `TENANT_TYPE`, `TENANT_DOMAIN`, `M2M_CLIENT_ID`, `M2M_CLIENT_SECRET`
-- `.auth0vant.json` - `domain`, the value every other command resolves this tenant's live Auth0
-  domain from
+- `.env` - `TENANT_DOMAIN`, `M2M_CLIENT_ID`, `M2M_CLIENT_SECRET`
+- `.auth0vant.json` - `domain` and `tenant_type`, the values every other command resolves this
+  tenant's live Auth0 domain and PUSH/PULL type from
 
 ## Switching where `auth0-config-demo-modules` comes from
 

@@ -214,7 +214,7 @@ command to refresh it.
 
 - `demo report clients` - a report of client names, descriptions, client IDs, and application
   types, built from `tenants/<tenant>/clients/*.json` (same local-only reads as `validate`, so
-  `TENANT_TYPE` isn't required).
+  `tenant_type` isn't required).
   - `--tenant <name>` - skips interactive tenant selection.
   - `--format <md|json>` - defaults to `md`.
 - `demo report user-schema` - a report of the project's `user-schema.ts` field definitions (the
