@@ -55,6 +55,12 @@ export interface EntityDefinition {
   // this is actually handled. Every other part of pull/push/import stays unaware this field is
   // ever anything but a plain string.
   codeField?: string;
+  // Optional: true when a record carries a `secrets[]` array whose `value` is write-only - the
+  // Management API echoes back `{ name, updated_at }` on create/update, never `value`. Set for
+  // actions/action-modules so pushEntity.ts's restoreSecretsValues knows to re-merge each local
+  // `value`/##NAME## placeholder back into that response before it's written to disk, instead of
+  // letting the API's echo silently drop it - see secretsMerge.ts.
+  hasSecrets?: boolean;
   // Optional: array fields holding values tied to the source record's own identity (e.g. a
   // client's callback/logout/origin URLs, which embed its client_id and this project's local dev
   // app URLs) - cleared to [] by `clone` instead of carrying over stale values that point at the
@@ -109,6 +115,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.actionModules.update(id, body as unknown as UpdateActionModuleParams),
     identifierField: "id",
     codeField: "code",
+    hasSecrets: true,
     fileName: (record) => String(record.name),
   },
   {
@@ -121,6 +128,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.actions.update(id, body as unknown as UpdateActionParams),
     identifierField: "id",
     codeField: "code",
+    hasSecrets: true,
     fileName: (record) => String(record.name),
   },
 ];

@@ -10,6 +10,7 @@ import {
   readEntityRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
+import { restoreSecretsValues } from "./secretsMerge.js";
 
 function requireIdentifier(
   entity: EntityDefinition,
@@ -46,7 +47,13 @@ export async function pushSingleFile(
     `${entity.name}/${baseFileName}`
   );
   const updated = await entity.update(api, id, resolved);
-  return writeEntityRecord(tenantDir, entity, remaskPlaceholders(updated, values), baseFileName);
+  const withSecrets = entity.hasSecrets ? restoreSecretsValues(resolved, updated) : updated;
+  return writeEntityRecord(
+    tenantDir,
+    entity,
+    remaskPlaceholders(withSecrets, values),
+    baseFileName
+  );
 }
 
 // Updates every local file for this entity that already has an identifierField - a new (not yet
@@ -126,23 +133,29 @@ export async function importSingleFile(
     `${entity.name}/${baseFileName}`
   );
   const created = await entity.create(api, resolved);
+  const withCreatedSecrets = entity.hasSecrets
+    ? restoreSecretsValues(resolved, created)
+    : created;
 
   if (!entity.afterCreate) {
     return writeEntityRecord(
       tenantDir,
       entity,
-      remaskPlaceholders(created, values),
+      remaskPlaceholders(withCreatedSecrets, values),
       baseFileName
     );
   }
 
-  const withExtras = entity.afterCreate(created);
-  const id = created[entity.identifierField] as string;
+  const withExtras = entity.afterCreate(withCreatedSecrets);
+  const id = withCreatedSecrets[entity.identifierField] as string;
   const deployed = await entity.update(api, id, withExtras);
+  const withDeployedSecrets = entity.hasSecrets
+    ? restoreSecretsValues(resolved, deployed)
+    : deployed;
   return writeEntityRecord(
     tenantDir,
     entity,
-    remaskPlaceholders(deployed, values),
+    remaskPlaceholders(withDeployedSecrets, values),
     baseFileName
   );
 }

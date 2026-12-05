@@ -106,6 +106,44 @@ describe("pushSingleFile", () => {
       /"clients\/My App".*"SLACK_TOKEN"/
     );
   });
+
+  it("restores secrets[].value from the local file when entity.hasSecrets, since the API never echoes it back", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Action", {
+      client_id: "abc123",
+      name: "My Action",
+      secrets: [{ name: "API_KEY", value: "##API_KEY##" }],
+    });
+    await writeFile(join(dir, ".env"), 'API_KEY="real-secret-value"\n');
+
+    const entityWithSecrets: EntityDefinition = {
+      ...fakeEntity,
+      hasSecrets: true,
+      update: async (_api, id, body) => ({
+        client_id: id,
+        name: body.name,
+        secrets: (body.secrets as Record<string, unknown>[]).map((s) => ({
+          name: s.name,
+          updated_at: "2026-01-01T00:00:00.000Z",
+        })),
+      }),
+    };
+
+    const filePath = await pushSingleFile(fakeApi, dir, entityWithSecrets, "My Action");
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      client_id: "abc123",
+      name: "My Action",
+      secrets: [
+        {
+          name: "API_KEY",
+          value: "##API_KEY##",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+  });
 });
 
 describe("pushEntity", () => {
@@ -244,6 +282,43 @@ describe("importSingleFile", () => {
     await expect(importSingleFile(fakeApi, dir, fakeEntity, "New App")).rejects.toThrow(
       /"clients\/New App".*"SLACK_TOKEN"/
     );
+  });
+
+  it("restores secrets[].value from the local file when entity.hasSecrets, since the API never echoes it back", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New Action", {
+      name: "New Action",
+      secrets: [{ name: "API_KEY", value: "##API_KEY##" }],
+    });
+    await writeFile(join(dir, ".env"), 'API_KEY="real-secret-value"\n');
+
+    const entityWithSecrets: EntityDefinition = {
+      ...fakeEntity,
+      hasSecrets: true,
+      create: async (_api, body) => ({
+        client_id: "created-id",
+        name: body.name,
+        secrets: (body.secrets as Record<string, unknown>[]).map((s) => ({
+          name: s.name,
+          updated_at: "2026-01-01T00:00:00.000Z",
+        })),
+      }),
+    };
+
+    const filePath = await importSingleFile(fakeApi, dir, entityWithSecrets, "New Action");
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      client_id: "created-id",
+      name: "New Action",
+      secrets: [
+        {
+          name: "API_KEY",
+          value: "##API_KEY##",
+          updated_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
   });
 
   it("redeploys through update when the entity defines afterCreate", async () => {
