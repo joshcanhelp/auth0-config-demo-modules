@@ -31,6 +31,7 @@ interface WatchOptions {
   tenant?: string;
   file?: string[];
   entity?: string[];
+  all: boolean;
   skipPullPrompt: boolean;
   validate: boolean; // --no-validate sets this to false
   confirm: boolean; // --no-confirm sets this to false
@@ -391,26 +392,33 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
 
   type MenuChoice = "deploy" | "toggle-auto-deploy" | "validate" | "generate" | "quit";
 
-  for (;;) {
+  // Rebuilt on every redraw (menu() calls this itself, not just once up front) - otherwise
+  // "Deploy" showing up the moment a change lands in `pending` would only ever update the pinned
+  // label text, not the actual list of selectable options, leaving no way to pick it until the
+  // menu happened to be re-entered from scratch.
+  function buildMenuOptions(): SelectOption<MenuChoice>[] {
+    const menuOptions: SelectOption<MenuChoice>[] = [];
     // "Deploy" only makes sense manually - never while auto-deploy already handles every
     // change itself, and never with nothing sitting in the queue to deploy.
-    const menuOptions: SelectOption<MenuChoice>[] = [];
     if (!autoDeploy && pending.size > 0) {
       menuOptions.push({ label: "Deploy", value: "deploy" });
     }
     menuOptions.push(
       {
-        label: autoDeploy ? "Disable auto-deploy" : "Enable auto-deploy",
+        label: autoDeploy ? "Auto-deploy OFF" : "Auto-deploy ON",
         value: "toggle-auto-deploy",
       },
       { label: "Validate", value: "validate" },
       { label: "Generate", value: "generate" },
       { label: "Quit", value: "quit" }
     );
+    return menuOptions;
+  }
 
+  for (;;) {
     const choice = await prompts.menu<MenuChoice>(
       () => `${pending.size} pending`,
-      menuOptions
+      buildMenuOptions
     );
 
     if (choice === "quit") break;
@@ -436,6 +444,11 @@ export function registerWatchCommand(program: Command): void {
     .option("--tenant <name>", "tenant directory name (skips interactive selection)")
     .option("--file <path...>", "watch only these files (prompts to choose if omitted)")
     .option("--entity <name...>", "watch only these entity types")
+    .option(
+      "--all",
+      "watch every entity type that already has a local directory for this tenant",
+      false
+    )
     .option(
       "--skip-pull-prompt",
       "don't prompt to pull local files before watching starts",

@@ -25,6 +25,18 @@ function requireEntity(name: string): EntityDefinition {
   return entity;
 }
 
+// One target per entity type that already has a local directory for this tenant - shared by the
+// interactive "Everything already here locally" choice and --all, so both stay in lockstep instead
+// of drifting into two slightly different ideas of "everything".
+async function targetsFromLocalEntities(tenantDir: string): Promise<WatchTarget[]> {
+  const names = await localEntityNames(tenantDir);
+  assert(
+    names.length > 0,
+    "Nothing local to watch - no entity directories exist yet for this tenant."
+  );
+  return names.map((name) => ({ entity: requireEntity(name) }));
+}
+
 // One WatchTarget per distinct entity - --file can name several files under the same entity, so
 // their fileNames are merged into a single target rather than one target (and one fs.watch) per
 // file.
@@ -65,12 +77,7 @@ async function promptForTargets(
   );
 
   if (mode === "all") {
-    const names = await localEntityNames(tenantDir);
-    assert(
-      names.length > 0,
-      "Nothing local to watch - no entity directories exist yet for this tenant."
-    );
-    return names.map((name) => ({ entity: requireEntity(name) }));
+    return targetsFromLocalEntities(tenantDir);
   }
 
   if (mode === "entity") {
@@ -104,20 +111,22 @@ async function promptForTargets(
 export interface WatchTargetOptions {
   file?: string[];
   entity?: string[];
+  all?: boolean;
 }
 
 // Resolves what watch should set up an fs.watch for: explicit --file paths (grouped by entity),
-// explicit --entity names, or an interactive pick when neither flag was given.
+// explicit --entity names, --all (every entity type with an existing local directory), or an
+// interactive pick when none of those flags were given.
 export async function resolveWatchTargets(
   tenantsRoot: string,
   tenantDir: string,
   options: WatchTargetOptions,
   prompts: PromptSession
 ): Promise<WatchTarget[]> {
-  const modesGiven = [options.file, options.entity].filter(
-    (value) => value && value.length > 0
+  const modesGiven = [options.file, options.entity, options.all || null].filter(
+    (value) => value && (!Array.isArray(value) || value.length > 0)
   ).length;
-  assert(modesGiven <= 1, "Pass only one of --file or --entity.");
+  assert(modesGiven <= 1, "Pass only one of --file, --entity, or --all.");
 
   if (options.file && options.file.length > 0) {
     return targetsFromFiles(tenantsRoot, options.file);
@@ -125,6 +134,10 @@ export async function resolveWatchTargets(
 
   if (options.entity && options.entity.length > 0) {
     return options.entity.map((name) => ({ entity: requireEntity(name) }));
+  }
+
+  if (options.all) {
+    return targetsFromLocalEntities(tenantDir);
   }
 
   return promptForTargets(tenantDir, prompts);
