@@ -105,13 +105,16 @@ export interface TenantDirectory {
 export async function resolveTenantDirectory(
   tenantsRoot: string,
   prompts: PromptSession,
-  explicitName?: string
+  explicitName?: string,
+  // Lets a caller name what the tenant is being selected for (e.g. clone's "Select a tenant to
+  // clone:") instead of the generic default every other command is fine with.
+  selectLabel = "Select a tenant:"
 ): Promise<TenantDirectory> {
   const tenants = await listTenantDirectories(tenantsRoot);
   const tenantName =
     pickTenantName(tenants, explicitName) ??
     (await prompts.select(
-      "Select a tenant:",
+      selectLabel,
       tenants.map((tenant) => ({ label: tenant.name, value: tenant.name }))
     ));
 

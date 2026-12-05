@@ -76,12 +76,27 @@ export class PromptSession {
   // something that can change while this is awaiting an answer (e.g. a pending-change count), so
   // a redraw triggered by print() shows the current value instead of whatever it was when menu()
   // was first called.
-  async menu<T>(label: string | (() => string), options: SelectOption<T>[]): Promise<T> {
+  //
+  // `options` can likewise be a function instead of a plain array - pass one when which choices
+  // are even offered can change while this is awaiting an answer (e.g. a "Deploy" entry that
+  // should appear the moment something lands in a pending queue, not only the next time the menu
+  // happens to redraw from a fresh call). Without that, an option added mid-wait would show up in
+  // the label/redraw text but never actually be selectable, since parseSelection would still be
+  // matched against the stale array captured when menu() was first called.
+  async menu<T>(
+    label: string | (() => string),
+    options: SelectOption<T>[] | (() => SelectOption<T>[])
+  ): Promise<T> {
+    const resolveOptions = (): SelectOption<T>[] =>
+      typeof options === "function" ? options() : options;
+
     const buildPromptText = (): string => {
       const resolvedLabel = typeof label === "function" ? label() : label;
       return (
         `${resolvedLabel}  ` +
-        options.map((option, i) => `(${i + 1}) ${option.label}`).join("  ") +
+        resolveOptions()
+          .map((option, i) => `(${i + 1}) ${option.label}`)
+          .join("  ") +
         ": "
       );
     };
@@ -90,7 +105,7 @@ export class PromptSession {
     try {
       for (;;) {
         const answer = await this.getInterface().question(buildPromptText());
-        const value = parseSelection(answer, options);
+        const value = parseSelection(answer, resolveOptions());
         if (value !== null) return value;
       }
     } finally {

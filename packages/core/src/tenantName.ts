@@ -1,5 +1,6 @@
 // A tenant name becomes a literal folder name (tenants/<name>/), never a path - so it's
 // restricted to safe, single-segment characters rather than anything a filesystem would accept.
+// Shared by `init` (naming a brand-new tenant) and `clone` (naming the tenant it clones into).
 export function isValidTenantName(name: string): boolean {
   return /^[\w-]+$/.test(name);
 }

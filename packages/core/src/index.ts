@@ -10,6 +10,7 @@ export { notImplemented } from "./notImplemented.js";
 export { debugLog } from "./logger.js";
 export * from "./prompts.js";
 export * from "./tenantEnv.js";
+export * from "./tenantName.js";
 export * from "./tenantType.js";
 export * from "./ui.js";
 export * from "./apiAuthentication.js";

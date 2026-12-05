@@ -7,7 +7,9 @@ import {
   buildDashboardUrl,
   getClientCredentialsTokenResponse,
   isTenantConfigured,
+  isValidTenantName,
   listTenantDirectories,
+  pickDefaultTenantName,
   PromptSession,
   printBanner,
   printCallout,
@@ -33,7 +35,6 @@ import { checkDomainIsReachable } from "../checkDomainIsReachable.js";
 import { defaultLocalAppPort } from "../defaultLocalAppPort.js";
 import { ensureDirectory } from "../ensureDirectory.js";
 import { REPO_ROOT } from "../getRepoRoot.js";
-import { isValidTenantName, pickDefaultTenantName } from "../tenantName.js";
 import { writeFileIfMissing } from "../writeFileIfMissing.js";
 
 // Runs Action and database connection script smoke tests - covers every tenant's own

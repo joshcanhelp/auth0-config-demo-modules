@@ -1,3 +1,5 @@
+import { access, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { stripFields } from "auth0-config-demo-modules/packages/core/src/management-api/stripFields.js";
 import type { EntityDefinition } from "./entityRegistry.js";
 import { findPlaceholderNames } from "./keywordPlaceholders.js";
@@ -6,6 +8,96 @@ import {
   readEntityRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readDirNames(dir: string): Promise<string[]> {
+  try {
+    return await readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+}
+
+// A codeField entity's record normally lives at <entity>/<baseFileName>/metadata.json (see
+// localEntityFiles.ts), but a source tenant pushed/pulled with the legacy auth0-deploy-cli
+// instead splits it in two: a flat <entity>/<baseFileName>.json sibling holding the metadata, and
+// a same-named <entity>/<baseFileName>/ directory holding only code.js - same codeField path
+// convention inside the JSON either way ("./<entity>/<baseFileName>/code.js"), just not living
+// next to it. Clone needs to recognize this layout on its SOURCE side so an old-format tenant
+// still clones - the destination side (writeEntityRecord, via cloneSingleFile below) always
+// writes the current metadata.json layout regardless of which one the source used, so a clone
+// never perpetuates the legacy split.
+async function isLegacyFormatSource(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): Promise<boolean> {
+  if (!entity.codeField) return false;
+  const newFormatPath = join(tenantDir, entity.name, baseFileName, "metadata.json");
+  if (await pathExists(newFormatPath)) return false;
+  return pathExists(join(tenantDir, entity.name, `${baseFileName}.json`));
+}
+
+async function readLegacyFormatRecord(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): Promise<Record<string, unknown>> {
+  const codeField = entity.codeField as string;
+  const metadataPath = join(tenantDir, entity.name, `${baseFileName}.json`);
+  const record = JSON.parse(await readFile(metadataPath, "utf-8")) as Record<
+    string,
+    unknown
+  >;
+  if (typeof record[codeField] === "string") {
+    record[codeField] = await readFile(
+      join(tenantDir, record[codeField] as string),
+      "utf-8"
+    );
+  }
+  return record;
+}
+
+// Every baseFileName this entity has locally in the source tenant, including one only present in
+// the legacy auth0-deploy-cli layout (see isLegacyFormatSource above) - a flat <entity>/<name>.json
+// is otherwise invisible to localFileNames, which only recognizes a codeField entity's own
+// directory-per-record layout. Exported for the clone command's own file-picker prompt, which
+// lists a source tenant's files the same way cloneEntity (below) decides what to clone.
+export async function cloneSourceFileNames(
+  tenantDir: string,
+  entity: EntityDefinition
+): Promise<string[]> {
+  const currentFormatNames = await localFileNames(tenantDir, entity);
+  if (!entity.codeField) return currentFormatNames;
+
+  const legacyNames = (await readDirNames(join(tenantDir, entity.name)))
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => name.slice(0, -".json".length));
+
+  return [...new Set([...currentFormatNames, ...legacyNames])];
+}
+
+// Reads one source record, falling back to the legacy auth0-deploy-cli layout (see
+// isLegacyFormatSource above) when the current metadata.json layout isn't there.
+async function readCloneSourceRecord(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): Promise<Record<string, unknown>> {
+  if (await isLegacyFormatSource(tenantDir, entity, baseFileName)) {
+    return readLegacyFormatRecord(tenantDir, entity, baseFileName);
+  }
+  return readEntityRecord(tenantDir, entity, baseFileName);
+}
 
 // Resets each named field to [] when present - values tied to the source record's own identity
 // (e.g. a client's callback/logout/origin URLs) that shouldn't carry over stale into a freshly
@@ -49,7 +141,7 @@ export async function cloneSingleFile(
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<ClonedFile> {
-  const record = await readEntityRecord(sourceTenantDir, entity, baseFileName);
+  const record = await readCloneSourceRecord(sourceTenantDir, entity, baseFileName);
   const withoutIdentifier = stripFields(
     record,
     [entity.identifierField],
@@ -68,7 +160,7 @@ export async function cloneEntity(
   entity: EntityDefinition
 ): Promise<ClonedFile[]> {
   const cloned: ClonedFile[] = [];
-  for (const baseFileName of await localFileNames(sourceTenantDir, entity)) {
+  for (const baseFileName of await cloneSourceFileNames(sourceTenantDir, entity)) {
     cloned.push(
       await cloneSingleFile(sourceTenantDir, destTenantDir, entity, baseFileName)
     );

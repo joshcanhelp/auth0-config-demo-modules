@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EntityDefinition } from "./entityRegistry.js";
-import { cloneEntity, cloneSingleFile } from "./cloneEntity.js";
+import { cloneEntity, cloneSingleFile, cloneSourceFileNames } from "./cloneEntity.js";
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
@@ -241,6 +241,137 @@ describe("cloneSingleFile", () => {
       { name: "MGMT_CLIENT_SECRET", value: "##MGMT_CLIENT_SECRET##" },
     ]);
   });
+
+  it("reads a legacy auth0-deploy-cli-format source (flat <name>.json + <name>/code.js) and writes the current metadata.json layout", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Post Login.json"),
+      JSON.stringify({
+        id: "ac79d534-660f-4013-b9cc-e28f45fad755",
+        name: "Post Login",
+        code: "./actions/Post Login/code.js",
+        status: "built",
+      })
+    );
+    await writeFile(
+      join(sourceDir, "actions", "Post Login", "code.js"),
+      "module.exports = () => {};"
+    );
+
+    const { filePath, placeholderNames } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeActionEntity,
+      "Post Login"
+    );
+
+    expect(filePath).toBe(join(destDir, "actions", "Post Login", "metadata.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      name: "Post Login",
+      code: "./actions/Post Login/code.js",
+      status: "built",
+    });
+    expect(
+      await readFile(join(destDir, "actions", "Post Login", "code.js"), "utf-8")
+    ).toBe("module.exports = () => {};");
+    expect(placeholderNames).toEqual(new Set());
+  });
+
+  it("prefers the current metadata.json layout when both it and a legacy flat .json exist", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Post Login", "metadata.json"),
+      JSON.stringify({
+        id: "abc123",
+        name: "Post Login",
+        code: "./actions/Post Login/code.js",
+      })
+    );
+    await writeFile(
+      join(sourceDir, "actions", "Post Login", "code.js"),
+      "current code"
+    );
+    await writeFile(
+      join(sourceDir, "actions", "Post Login.json"),
+      JSON.stringify({
+        id: "abc123",
+        name: "Post Login",
+        code: "./actions/Post Login/code.js",
+        stale: "leftover flat file from before the metadata.json migration",
+      })
+    );
+
+    const { filePath } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeActionEntity,
+      "Post Login"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written.stale).toBeUndefined();
+    expect(
+      await readFile(join(destDir, "actions", "Post Login", "code.js"), "utf-8")
+    ).toBe("current code");
+  });
+});
+
+describe("cloneSourceFileNames", () => {
+  let sourceDir: string;
+
+  afterEach(async () => {
+    await rm(sourceDir, { recursive: true, force: true });
+  });
+
+  it("includes a legacy-format record's name alongside current-format ones", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Post Login.json"),
+      JSON.stringify({ id: "abc123", name: "Post Login", code: "./actions/Post Login/code.js" })
+    );
+    await writeFile(join(sourceDir, "actions", "Post Login", "code.js"), "");
+    await mkdir(join(sourceDir, "actions", "Pre Registration"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Pre Registration", "metadata.json"),
+      JSON.stringify({ id: "def456", name: "Pre Registration" })
+    );
+
+    expect((await cloneSourceFileNames(sourceDir, fakeActionEntity)).sort()).toEqual(
+      ["Post Login", "Pre Registration"].sort()
+    );
+  });
+
+  it("doesn't list a legacy name twice when it somehow matches a current-format name", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Post Login", "metadata.json"),
+      JSON.stringify({ id: "abc123", name: "Post Login" })
+    );
+    await writeFile(
+      join(sourceDir, "actions", "Post Login.json"),
+      JSON.stringify({ id: "abc123", name: "Post Login", code: "stale-leftover" })
+    );
+
+    expect(await cloneSourceFileNames(sourceDir, fakeActionEntity)).toEqual(["Post Login"]);
+  });
+
+  it("falls back to localFileNames behavior for an entity with no codeField", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    await mkdir(join(sourceDir, "clients"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "clients", "My App.json"),
+      JSON.stringify({ client_id: "abc123", name: "My App" })
+    );
+
+    expect(await cloneSourceFileNames(sourceDir, fakeEntity)).toEqual(["My App"]);
+  });
 });
 
 describe("cloneEntity", () => {
@@ -280,5 +411,41 @@ describe("cloneEntity", () => {
     destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
 
     expect(await cloneEntity(sourceDir, destDir, fakeEntity)).toEqual([]);
+  });
+
+  it("clones a legacy-format record alongside a current-format one, both landing in the current layout", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Post Login.json"),
+      JSON.stringify({ id: "abc123", name: "Post Login", code: "./actions/Post Login/code.js" })
+    );
+    await writeFile(join(sourceDir, "actions", "Post Login", "code.js"), "legacy code");
+    await mkdir(join(sourceDir, "actions", "Pre Registration"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "Pre Registration", "metadata.json"),
+      JSON.stringify({
+        id: "def456",
+        name: "Pre Registration",
+        code: "./actions/Pre Registration/code.js",
+      })
+    );
+    await writeFile(
+      join(sourceDir, "actions", "Pre Registration", "code.js"),
+      "current code"
+    );
+
+    const cloned = await cloneEntity(sourceDir, destDir, fakeActionEntity);
+
+    expect(cloned.map((file) => file.filePath).sort()).toEqual(
+      [
+        join(destDir, "actions", "Post Login", "metadata.json"),
+        join(destDir, "actions", "Pre Registration", "metadata.json"),
+      ].sort()
+    );
+    expect(
+      await readFile(join(destDir, "actions", "Post Login", "code.js"), "utf-8")
+    ).toBe("legacy code");
   });
 });

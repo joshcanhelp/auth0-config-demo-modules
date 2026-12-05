@@ -3,23 +3,32 @@ import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Command } from "commander";
 import {
-  listTenantDirectories,
+  isTenantConfigured,
+  isValidTenantName,
   PromptSession,
   printStepDone,
   printStepInfo,
   printWarning,
   readAllTenantEnvValues,
+  readTenantEnv,
   writeTenantEnvValue,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import { cloneEntity, cloneSingleFile, type ClonedFile } from "../cloneEntity.js";
+import {
+  cloneEntity,
+  cloneSingleFile,
+  cloneSourceFileNames,
+  type ClonedFile,
+} from "../cloneEntity.js";
 import {
   ENTITY_REGISTRY,
   findEntityDefinition,
   type EntityDefinition,
 } from "../entityRegistry.js";
-import { localEntityNames, localFileNames } from "../localEntityFiles.js";
+import { localEntityNames } from "../localEntityFiles.js";
 import { resolveFileTarget, type FileTarget } from "../resolveFileTarget.js";
+import { resolveTenantDomain } from "../resolveTenantDomain.js";
+import { resolveTenantType } from "../resolveTenantType.js";
 
 interface CloneOptions {
   from?: string;
@@ -36,13 +45,6 @@ function requireEntity(name: string): EntityDefinition {
     `Unknown entity "${name}". Known entities: ${ENTITY_REGISTRY.map((e) => e.name).join(", ")}`
   );
   return entity;
-}
-
-// Becomes a literal folder name (tenants/<name>/), never a path - mirrors packages/init's own
-// isValidTenantName. Can't import that one directly: init depends on tenant-config, not the other
-// way around.
-function isValidCloneTenantName(name: string): boolean {
-  return /^[\w-]+$/.test(name);
 }
 
 function collectPlaceholders(files: ClonedFile[], into: Set<string>): void {
@@ -90,6 +92,30 @@ async function reportPendingPlaceholders(
       `tenants/${destName}/.env - fill ${added.length === 1 ? "it" : "them"} in before ` +
       `pushing: ${added.join(", ")}`
   );
+}
+
+// clone deliberately never asks for or writes domain/tenant type/M2M credentials itself - that's
+// `init`'s job, and it already resumes an existing-but-incomplete tenant directory (checking
+// exactly these same three things - see determineTenantToConfigure in packages/init/src/commands/
+// init.ts), so a tenant can be cloned into before or after it's been through `init`, in either
+// order. This just surfaces whether that's already happened, using init's own definition of
+// "configured" (no reimplementation, so the two can't quietly drift apart), rather than silently
+// leaving someone to discover it's missing the first time `push` fails.
+async function reportTenantConfigured(destTenantDir: string, destName: string): Promise<void> {
+  const env = await readTenantEnv(destTenantDir);
+  const configured =
+    isTenantConfigured(env) &&
+    Boolean(resolveTenantDomain(destTenantDir)) &&
+    Boolean(resolveTenantType(destTenantDir));
+
+  if (configured) {
+    printStepDone(`"${destName}" is already connected to Auth0 and ready to push.`);
+  } else {
+    printStepInfo(
+      `"${destName}" isn't connected to Auth0 yet - run \`init\` to set its domain, tenant ` +
+        `type, and credentials before pushing.`
+    );
+  }
 }
 
 // Offers "all of these at once" alongside each remaining item, same one-shot shortcut
@@ -168,7 +194,7 @@ async function promptAndClone(
       localNames.map((name) => ({ label: name, value: name }))
     );
     const entity = requireEntity(entityName);
-    const fileNames = await localFileNames(sourceTenantDir, entity);
+    const fileNames = await cloneSourceFileNames(sourceTenantDir, entity);
     assert(fileNames.length > 0, `No local files exist yet for "${entityName}".`);
     const chosenFiles = await selectMultiple(prompts, "Which files?", fileNames);
     for (const baseFileName of chosenFiles) {
@@ -216,27 +242,28 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
     sourceTenantName = first.tenantName;
   }
 
-  const { tenantDir: sourceTenantDir } = await resolveTenantDirectory(
-    tenantsRoot,
-    prompts,
-    sourceTenantName
-  );
+  const { tenantName: resolvedSourceName, tenantDir: sourceTenantDir } =
+    await resolveTenantDirectory(
+      tenantsRoot,
+      prompts,
+      sourceTenantName,
+      "Select a tenant to clone:"
+    );
 
-  const existingNames = (await listTenantDirectories(tenantsRoot)).map(
-    (tenant) => tenant.name
-  );
   const destName =
-    options.to ?? (await prompts.text("New tenant folder name to clone into"));
+    options.to ?? (await prompts.text("New or existing tenant folder name to clone into"));
   assert(
-    isValidCloneTenantName(destName),
+    isValidTenantName(destName),
     `Tenant folder name can only contain letters, numbers, "-", and "_" - got "${destName}"`
   );
   assert(
-    !existingNames.includes(destName),
-    `Tenant "${destName}" already exists - clone only creates a brand-new tenant, so choose a ` +
-      `different name.`
+    destName !== resolvedSourceName,
+    `--to can't be the same tenant as --from ("${destName}").`
   );
 
+  // Either a brand-new name, or one already set up via `init` - both are fine, since init itself
+  // just resumes an existing-but-incomplete tenant directory regardless of what's already in it
+  // (see reportTenantConfigured below). mkdir is a no-op when the directory already exists.
   const destTenantDir = join(tenantsRoot, destName);
   await mkdir(destTenantDir, { recursive: true });
 
@@ -269,15 +296,15 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
   }
 
   await reportPendingPlaceholders(destTenantDir, destName, placeholderNames);
-  printStepInfo(`"${destName}" is ready - run \`init\` to connect it to a tenant.`);
+  await reportTenantConfigured(destTenantDir, destName);
 }
 
 export function registerCloneCommand(program: Command): void {
   program
     .command("clone")
     .description(
-      "Clone an existing tenant's local config into a brand-new tenant directory, stripping " +
-        "identifiers so every copied record is ready to import as new."
+      "Clone an existing tenant's local config into a new or already-initialized tenant " +
+        "directory, stripping identifiers so every copied record is ready to import as new."
     )
     .option(
       "--from <tenant>",
@@ -285,7 +312,7 @@ export function registerCloneCommand(program: Command): void {
     )
     .option(
       "--to <name>",
-      "new tenant directory name to clone into (skips interactive prompt)"
+      "tenant directory name to clone into - new or existing (skips interactive prompt)"
     )
     .option("--file <path...>", "clone only these existing local files")
     .option("--entity <name...>", "clone every local file for these entity types")
