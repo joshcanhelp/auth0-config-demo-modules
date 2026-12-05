@@ -7,6 +7,7 @@ import {
   listTenantDirectories,
   loadTenantEnvFile,
   parseEnvValue,
+  readAllTenantEnvValues,
   readTenantEnv,
   setEnvValue,
   writeTenantEnvValue,
@@ -103,6 +104,43 @@ describe("readTenantEnv / writeTenantEnvValue", () => {
       M2M_CLIENT_ID: "xyz789",
       TENANT_DOMAIN: "my-tenant.us.auth0.com",
     });
+  });
+});
+
+describe("readAllTenantEnvValues", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("returns an empty object when no .env file exists yet", async () => {
+    dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
+
+    expect(await readAllTenantEnvValues(dir)).toEqual({});
+  });
+
+  it("reads every key=value pair, not just the fixed TenantEnv keys", async () => {
+    dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
+    await writeFile(
+      join(dir, ".env"),
+      'TENANT_DOMAIN="acme.us.auth0.com"\nSLACK_WEBHOOK_URL="https://hooks.slack.com/x"\nPORT=3333\n'
+    );
+
+    expect(await readAllTenantEnvValues(dir)).toEqual({
+      TENANT_DOMAIN: "acme.us.auth0.com",
+      SLACK_WEBHOOK_URL: "https://hooks.slack.com/x",
+      PORT: "3333",
+    });
+  });
+
+  it("doesn't pick up a value only set in process.env, unlike loadTenantEnvFile", async () => {
+    dir = await mkdtemp(join(tmpdir(), "tenant-env-test-"));
+    process.env.SLACK_WEBHOOK_URL = "https://ambient.example.com/shouldnt-count";
+
+    expect(await readAllTenantEnvValues(dir)).toEqual({});
+
+    delete process.env.SLACK_WEBHOOK_URL;
   });
 });
 

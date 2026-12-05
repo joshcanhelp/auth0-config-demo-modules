@@ -73,6 +73,39 @@ describe("pushSingleFile", () => {
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ client_id: "abc123", name: "Renamed App", updated: true });
   });
+
+  it("resolves a ##NAME## placeholder from the tenant's .env and re-masks it before writing", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My App", {
+      client_id: "abc123",
+      name: "My App",
+      webhook_url: "https://hooks.slack.com/##SLACK_TOKEN##",
+    });
+    await writeFile(join(dir, ".env"), 'SLACK_TOKEN="T000/B000/XYZ"\n');
+
+    const entityEchoingBody: EntityDefinition = {
+      ...fakeEntity,
+      update: async (_api, id, body) => ({ ...body, client_id: id }),
+    };
+
+    const filePath = await pushSingleFile(fakeApi, dir, entityEchoingBody, "My App");
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written.webhook_url).toBe("https://hooks.slack.com/##SLACK_TOKEN##");
+  });
+
+  it("throws when a ##NAME## placeholder's env var isn't set in the tenant's .env", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My App", {
+      client_id: "abc123",
+      name: "My App",
+      webhook_url: "https://hooks.slack.com/##SLACK_TOKEN##",
+    });
+
+    await expect(pushSingleFile(fakeApi, dir, fakeEntity, "My App")).rejects.toThrow(
+      /"clients\/My App".*"SLACK_TOKEN"/
+    );
+  });
 });
 
 describe("pushEntity", () => {
@@ -180,6 +213,37 @@ describe("importSingleFile", () => {
     await expect(
       importSingleFile(fakeApi, dir, fakeEntity, "Existing App")
     ).rejects.toThrow(/already has "client_id".*use push/);
+  });
+
+  it("resolves a ##NAME## placeholder from the tenant's .env and re-masks it before writing", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New App", {
+      name: "New App",
+      webhook_url: "https://hooks.slack.com/##SLACK_TOKEN##",
+    });
+    await writeFile(join(dir, ".env"), 'SLACK_TOKEN="T000/B000/XYZ"\n');
+
+    const entityEchoingBody: EntityDefinition = {
+      ...fakeEntity,
+      create: async (_api, body) => ({ ...body, client_id: "created-id" }),
+    };
+
+    const filePath = await importSingleFile(fakeApi, dir, entityEchoingBody, "New App");
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written.webhook_url).toBe("https://hooks.slack.com/##SLACK_TOKEN##");
+  });
+
+  it("throws when a ##NAME## placeholder's env var isn't set in the tenant's .env", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New App", {
+      name: "New App",
+      webhook_url: "https://hooks.slack.com/##SLACK_TOKEN##",
+    });
+
+    await expect(importSingleFile(fakeApi, dir, fakeEntity, "New App")).rejects.toThrow(
+      /"clients\/New App".*"SLACK_TOKEN"/
+    );
   });
 
   it("redeploys through update when the entity defines afterCreate", async () => {

@@ -1,6 +1,10 @@
 import { strict as assert } from "node:assert";
-import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
+import {
+  ManagementApiError,
+  readAllTenantEnvValues,
+} from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import { remaskPlaceholders, resolvePlaceholders } from "./keywordPlaceholders.js";
 import {
   localFileNames,
   readEntityRecord,
@@ -22,7 +26,11 @@ function requireIdentifier(
 }
 
 // Updates the one record a local file already represents - the file must already have an
-// identifierField (a brand-new file doesn't yet, and needs import instead).
+// identifierField (a brand-new file doesn't yet, and needs import instead). Any ##NAME##
+// keyword placeholder (see keywordPlaceholders.ts) is resolved from this tenant's own .env right
+// before the update call, and whatever the API hands back is re-masked before it's written to
+// disk - so a real secret value is only ever in memory, never in the local file or in process.env
+// beyond what loadTenantEnvFile already put there.
 export async function pushSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -31,8 +39,14 @@ export async function pushSingleFile(
 ): Promise<string> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
   const id = requireIdentifier(entity, baseFileName, record);
-  const updated = await entity.update(api, id, record);
-  return writeEntityRecord(tenantDir, entity, updated, baseFileName);
+  const env = await readAllTenantEnvValues(tenantDir);
+  const { resolved, values } = resolvePlaceholders(
+    record,
+    env,
+    `${entity.name}/${baseFileName}`
+  );
+  const updated = await entity.update(api, id, resolved);
+  return writeEntityRecord(tenantDir, entity, remaskPlaceholders(updated, values), baseFileName);
 }
 
 // Updates every local file for this entity that already has an identifierField - a new (not yet
@@ -105,16 +119,32 @@ export async function importSingleFile(
     `"${entity.name}/${baseFileName}.json" already has "${entity.identifierField}" - it's an ` +
       `existing record, so use push to update it, not import.`
   );
-  const created = await entity.create(api, record);
+  const env = await readAllTenantEnvValues(tenantDir);
+  const { resolved, values } = resolvePlaceholders(
+    record,
+    env,
+    `${entity.name}/${baseFileName}`
+  );
+  const created = await entity.create(api, resolved);
 
   if (!entity.afterCreate) {
-    return writeEntityRecord(tenantDir, entity, created, baseFileName);
+    return writeEntityRecord(
+      tenantDir,
+      entity,
+      remaskPlaceholders(created, values),
+      baseFileName
+    );
   }
 
   const withExtras = entity.afterCreate(created);
   const id = created[entity.identifierField] as string;
   const deployed = await entity.update(api, id, withExtras);
-  return writeEntityRecord(tenantDir, entity, deployed, baseFileName);
+  return writeEntityRecord(
+    tenantDir,
+    entity,
+    remaskPlaceholders(deployed, values),
+    baseFileName
+  );
 }
 
 // Imports every new local file for this entity, one at a time (not in parallel) - each creation

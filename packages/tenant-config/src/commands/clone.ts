@@ -7,9 +7,12 @@ import {
   PromptSession,
   printStepDone,
   printStepInfo,
+  printWarning,
+  readAllTenantEnvValues,
+  writeTenantEnvValue,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import { cloneEntity, cloneSingleFile } from "../cloneEntity.js";
+import { cloneEntity, cloneSingleFile, type ClonedFile } from "../cloneEntity.js";
 import {
   ENTITY_REGISTRY,
   findEntityDefinition,
@@ -42,14 +45,50 @@ function isValidCloneTenantName(name: string): boolean {
   return /^[\w-]+$/.test(name);
 }
 
+function collectPlaceholders(files: ClonedFile[], into: Set<string>): void {
+  for (const file of files) {
+    for (const name of file.placeholderNames) into.add(name);
+  }
+}
+
 async function cloneAndReport(
   sourceTenantDir: string,
   destTenantDir: string,
-  entity: EntityDefinition
+  entity: EntityDefinition,
+  placeholderNames: Set<string>
 ): Promise<void> {
   const cloned = await cloneEntity(sourceTenantDir, destTenantDir, entity);
   printStepDone(
     `Cloned ${cloned.length} ${entity.name} file${cloned.length === 1 ? "" : "s"}`
+  );
+  collectPlaceholders(cloned, placeholderNames);
+}
+
+// Adds a blank entry to the destination tenant's .env for every ##NAME## placeholder (see
+// keywordPlaceholders.ts) found in whatever was just cloned, so push/import has something to
+// fail loudly against instead of silently sending a blank secret - never overwrites a key that's
+// already there, so re-running clone (or a value the user already filled in) is never clobbered.
+async function reportPendingPlaceholders(
+  destTenantDir: string,
+  destName: string,
+  placeholderNames: Set<string>
+): Promise<void> {
+  if (placeholderNames.size === 0) return;
+
+  const existing = await readAllTenantEnvValues(destTenantDir);
+  const added: string[] = [];
+  for (const name of placeholderNames) {
+    if (name in existing) continue;
+    await writeTenantEnvValue(destTenantDir, name, "");
+    added.push(name);
+  }
+
+  if (added.length === 0) return;
+  added.sort();
+  printWarning(
+    `Added ${added.length} blank env var${added.length === 1 ? "" : "s"} to ` +
+      `tenants/${destName}/.env - fill ${added.length === 1 ? "it" : "them"} in before ` +
+      `pushing: ${added.join(", ")}`
   );
 }
 
@@ -91,7 +130,8 @@ async function selectMultiple(
 async function promptAndClone(
   sourceTenantDir: string,
   destTenantDir: string,
-  prompts: PromptSession
+  prompts: PromptSession,
+  placeholderNames: Set<string>
 ): Promise<void> {
   const localNames = await localEntityNames(sourceTenantDir);
   assert(
@@ -110,14 +150,14 @@ async function promptAndClone(
 
   if (mode === "all") {
     for (const name of localNames)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name));
+      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
     return;
   }
 
   if (mode === "entity") {
     const chosenNames = await selectMultiple(prompts, "Which entity types?", localNames);
     for (const name of chosenNames)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name));
+      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
     return;
   }
 
@@ -132,13 +172,14 @@ async function promptAndClone(
     assert(fileNames.length > 0, `No local files exist yet for "${entityName}".`);
     const chosenFiles = await selectMultiple(prompts, "Which files?", fileNames);
     for (const baseFileName of chosenFiles) {
-      const filePath = await cloneSingleFile(
+      const cloned = await cloneSingleFile(
         sourceTenantDir,
         destTenantDir,
         entity,
         baseFileName
       );
-      printStepDone(`Cloned ${filePath}`);
+      printStepDone(`Cloned ${cloned.filePath}`);
+      collectPlaceholders([cloned], placeholderNames);
     }
 
     const another = await prompts.confirm("Clone files from another entity type too?");
@@ -199,19 +240,22 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
   const destTenantDir = join(tenantsRoot, destName);
   await mkdir(destTenantDir, { recursive: true });
 
+  const placeholderNames = new Set<string>();
+
   if (fileTargets.length > 0) {
     for (const target of fileTargets) {
-      const filePath = await cloneSingleFile(
+      const cloned = await cloneSingleFile(
         sourceTenantDir,
         destTenantDir,
         requireEntity(target.entityName),
         target.baseFileName
       );
-      printStepDone(`Cloned ${filePath}`);
+      printStepDone(`Cloned ${cloned.filePath}`);
+      collectPlaceholders([cloned], placeholderNames);
     }
   } else if (options.entity && options.entity.length > 0) {
     for (const name of options.entity)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name));
+      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
   } else if (options.all) {
     const names = await localEntityNames(sourceTenantDir);
     assert(
@@ -219,11 +263,12 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
       "Nothing local to clone - no entity directories exist yet for this tenant."
     );
     for (const name of names)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name));
+      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
   } else {
-    await promptAndClone(sourceTenantDir, destTenantDir, prompts);
+    await promptAndClone(sourceTenantDir, destTenantDir, prompts, placeholderNames);
   }
 
+  await reportPendingPlaceholders(destTenantDir, destName, placeholderNames);
   printStepInfo(`"${destName}" is ready - run \`init\` to connect it to a tenant.`);
 }
 

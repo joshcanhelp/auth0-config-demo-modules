@@ -54,11 +54,17 @@ describe("cloneSingleFile", () => {
       JSON.stringify({ client_id: "abc123", name: "My App" })
     );
 
-    const filePath = await cloneSingleFile(sourceDir, destDir, fakeEntity, "My App");
+    const { filePath, placeholderNames } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeEntity,
+      "My App"
+    );
 
     expect(filePath).toBe(join(destDir, "clients", "My App.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ name: "My App" });
+    expect(placeholderNames).toEqual(new Set());
   });
 
   it("leaves the source file untouched", async () => {
@@ -95,7 +101,7 @@ describe("cloneSingleFile", () => {
       "module.exports = () => {};"
     );
 
-    const filePath = await cloneSingleFile(
+    const { filePath } = await cloneSingleFile(
       sourceDir,
       destDir,
       fakeActionEntity,
@@ -128,7 +134,7 @@ describe("cloneSingleFile", () => {
       })
     );
 
-    const filePath = await cloneSingleFile(
+    const { filePath } = await cloneSingleFile(
       sourceDir,
       destDir,
       fakeClientEntityWithUrlFields,
@@ -157,7 +163,7 @@ describe("cloneSingleFile", () => {
       })
     );
 
-    const filePath = await cloneSingleFile(
+    const { filePath } = await cloneSingleFile(
       sourceDir,
       destDir,
       fakeClientEntityWithUrlFields,
@@ -177,10 +183,63 @@ describe("cloneSingleFile", () => {
       JSON.stringify({ name: "New App" })
     );
 
-    const filePath = await cloneSingleFile(sourceDir, destDir, fakeEntity, "New App");
+    const { filePath } = await cloneSingleFile(sourceDir, destDir, fakeEntity, "New App");
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ name: "New App" });
+  });
+
+  it("surfaces every ##NAME## placeholder found in the cloned record", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "actions", "My Action"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "My Action", "metadata.json"),
+      JSON.stringify({
+        id: "abc123",
+        name: "My Action",
+        code: "./actions/My Action/code.js",
+        secrets: [{ name: "MGMT_CLIENT_SECRET", value: "##MGMT_CLIENT_SECRET##" }],
+      })
+    );
+    await writeFile(join(sourceDir, "actions", "My Action", "code.js"), "");
+
+    const { placeholderNames } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeActionEntity,
+      "My Action"
+    );
+
+    expect(placeholderNames).toEqual(new Set(["MGMT_CLIENT_SECRET"]));
+  });
+
+  it("copies a ##NAME## placeholder over as-is, never resolving it", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "actions", "My Action"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "actions", "My Action", "metadata.json"),
+      JSON.stringify({
+        id: "abc123",
+        name: "My Action",
+        code: "./actions/My Action/code.js",
+        secrets: [{ name: "MGMT_CLIENT_SECRET", value: "##MGMT_CLIENT_SECRET##" }],
+      })
+    );
+    await writeFile(join(sourceDir, "actions", "My Action", "code.js"), "");
+
+    const { filePath } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeActionEntity,
+      "My Action"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written.secrets).toEqual([
+      { name: "MGMT_CLIENT_SECRET", value: "##MGMT_CLIENT_SECRET##" },
+    ]);
   });
 });
 
@@ -208,7 +267,7 @@ describe("cloneEntity", () => {
 
     const cloned = await cloneEntity(sourceDir, destDir, fakeEntity);
 
-    expect(cloned.sort()).toEqual(
+    expect(cloned.map((file) => file.filePath).sort()).toEqual(
       [
         join(destDir, "clients", "My App.json"),
         join(destDir, "clients", "Other App.json"),

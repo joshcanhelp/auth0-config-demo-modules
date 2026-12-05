@@ -82,9 +82,29 @@ export async function readTenantEnv(tenantDir: string): Promise<TenantEnv> {
   return env;
 }
 
+// Every key=value pair actually present in tenants/<name>/.env, not just the fixed TenantEnv keys
+// readTenantEnv parses above - what a ##NAME## keyword placeholder (see
+// packages/tenant-config/src/keywordPlaceholders.ts) is checked against, so a value only counts
+// as loaded when this tenant's own .env genuinely sets it. Deliberately not loadTenantEnvFile's
+// merged process.env - that would let an unrelated ambient shell variable of the same name
+// silently satisfy the check even though this tenant's own .env never set it.
+export async function readAllTenantEnvValues(
+  tenantDir: string
+): Promise<Record<string, string>> {
+  const lines = await readEnvLines(join(tenantDir, ".env"));
+  const values: Record<string, string> = {};
+  for (const line of lines) {
+    const match = /^([^=]+)=(.*)$/.exec(line);
+    if (match) values[match[1]] = stripQuotes(match[2]);
+  }
+  return values;
+}
+
 export async function writeTenantEnvValue(
   tenantDir: string,
-  key: keyof TenantEnv,
+  // A plain string, not keyof TenantEnv - also used to write a ##NAME## placeholder's blank
+  // stub (see cloneEntity.ts), which is never one of TenantEnv's own fixed keys.
+  key: string,
   value: string
 ): Promise<void> {
   const envPath = join(tenantDir, ".env");
