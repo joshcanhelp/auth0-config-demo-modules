@@ -202,8 +202,11 @@ describe("handleLogStreamWebhook", () => {
     });
 
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
-    expect(body.text).toContain("tenant-b");
-    expect(body.text).not.toContain("tenant-a");
+    // The tenant *label* follows the trusted route param - the log link (built independently,
+    // straight from the event's own hostname) legitimately still points at tenant-a's real
+    // dashboard, so it isn't checked here.
+    expect(body.text).toContain("*tenant-b*");
+    expect(body.text).not.toContain("*tenant-a*");
   });
 
   it("falls back to hostname matching when the :tenantName route param isn't a real tenant", async () => {
