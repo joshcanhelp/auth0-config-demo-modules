@@ -30,10 +30,10 @@ export function stripFields(
 export function stripSecretsUpdatedAt(secrets: unknown, context: string): unknown {
   if (!Array.isArray(secrets)) return secrets;
   return secrets.map((secret) => {
-    if (!secret || typeof secret !== "object") return secret;
-    if (!("updated_at" in secret)) return secret;
+    if (!secret || typeof secret !== "object" || !("updated_at" in secret)) return secret;
     debugLog(`[${context}] stripping "secrets[].updated_at" - not accepted on this call`);
-    const { updated_at, ...rest } = secret as Record<string, unknown>;
+    const rest = { ...(secret as Record<string, unknown>) };
+    delete rest.updated_at;
     return rest;
   });
 }

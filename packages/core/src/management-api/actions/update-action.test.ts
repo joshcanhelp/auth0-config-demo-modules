@@ -45,4 +45,17 @@ describe("buildUpdateActionRequest", () => {
       modules: [{ module_name: "ara-utils", module_version_number: 3 }],
     });
   });
+
+  it("strips secrets[].updated_at so a pulled file's read-only shape never reaches this call", () => {
+    const request = buildUpdateActionRequest("action-abc123", {
+      name: "My Action",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      secrets: [{ name: "API_KEY", updated_at: "2026-01-01T00:00:00.000Z" }] as any,
+    });
+
+    expect(request.body).toEqual({
+      name: "My Action",
+      secrets: [{ name: "API_KEY" }],
+    });
+  });
 });

@@ -32,4 +32,19 @@ describe("buildCreateActionModuleRequest", () => {
       publish: true,
     });
   });
+
+  it("strips secrets[].updated_at so a pulled file's read-only shape never reaches this call", () => {
+    const request = buildCreateActionModuleRequest({
+      name: "ara-utils",
+      code: "module.exports = {};",
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      secrets: [{ name: "API_KEY", updated_at: "2026-01-01T00:00:00.000Z" }] as any,
+    });
+
+    expect(request.body).toEqual({
+      name: "ara-utils",
+      code: "module.exports = {};",
+      secrets: [{ name: "API_KEY" }],
+    });
+  });
 });

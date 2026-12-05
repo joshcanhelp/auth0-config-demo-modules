@@ -2,7 +2,7 @@ import type { Management } from "auth0";
 
 import type { RequestDescriptor } from "../api-client.js";
 import { requireScopes } from "../requireScopes.js";
-import { stripFields } from "../stripFields.js";
+import { stripFields, stripSecretsUpdatedAt } from "../stripFields.js";
 
 export type CreateActionModuleParams = Management.CreateActionModuleRequestContent;
 
@@ -35,6 +35,9 @@ export function buildCreateActionModuleRequest(
     STRIPPED_CREATE_FIELDS,
     "create-action-module"
   );
+  if ("secrets" in body) {
+    body.secrets = stripSecretsUpdatedAt(body.secrets, "create-action-module");
+  }
 
   return {
     method: "POST",

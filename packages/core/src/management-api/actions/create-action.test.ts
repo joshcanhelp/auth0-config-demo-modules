@@ -37,4 +37,19 @@ describe("buildCreateActionRequest", () => {
       deploy: true,
     });
   });
+
+  it("strips secrets[].updated_at so a pulled file's read-only shape never reaches this call", () => {
+    const request = buildCreateActionRequest({
+      name: "My Action",
+      supported_triggers: [{ id: "post-login" }],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      secrets: [{ name: "API_KEY", updated_at: "2026-01-01T00:00:00.000Z" }] as any,
+    });
+
+    expect(request.body).toEqual({
+      name: "My Action",
+      supported_triggers: [{ id: "post-login" }],
+      secrets: [{ name: "API_KEY" }],
+    });
+  });
 });

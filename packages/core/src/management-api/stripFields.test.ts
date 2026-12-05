@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stripFields } from "./stripFields.js";
+import { stripFields, stripSecretsUpdatedAt } from "./stripFields.js";
 
 describe("stripFields", () => {
   const originalAuthZeroLog = process.env.AUTH0_LOG;
@@ -45,5 +45,28 @@ describe("stripFields", () => {
 
     expect(logSpy).toHaveBeenCalledOnce();
     logSpy.mockRestore();
+  });
+});
+
+describe("stripSecretsUpdatedAt", () => {
+  it("strips updated_at from every secret entry, keeping the rest", () => {
+    const result = stripSecretsUpdatedAt(
+      [
+        { name: "API_KEY", value: "x", updated_at: "2026-01-01T00:00:00.000Z" },
+        { name: "OTHER", updated_at: "2026-01-01T00:00:00.000Z" },
+      ],
+      "test"
+    );
+
+    expect(result).toEqual([{ name: "API_KEY", value: "x" }, { name: "OTHER" }]);
+  });
+
+  it("leaves entries without updated_at untouched", () => {
+    const result = stripSecretsUpdatedAt([{ name: "API_KEY", value: "x" }], "test");
+    expect(result).toEqual([{ name: "API_KEY", value: "x" }]);
+  });
+
+  it("passes non-array input through unchanged", () => {
+    expect(stripSecretsUpdatedAt(undefined, "test")).toBeUndefined();
   });
 });

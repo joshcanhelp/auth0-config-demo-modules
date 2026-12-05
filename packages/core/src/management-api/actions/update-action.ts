@@ -2,7 +2,7 @@ import type { Management } from "auth0";
 
 import type { RequestDescriptor } from "../api-client.js";
 import { requireScopes } from "../requireScopes.js";
-import { stripFields } from "../stripFields.js";
+import { stripFields, stripSecretsUpdatedAt } from "../stripFields.js";
 
 export type UpdateActionParams = Management.UpdateActionRequestContent;
 
@@ -37,6 +37,9 @@ export function buildUpdateActionRequest(
     STRIPPED_UPDATE_FIELDS,
     "update-action"
   );
+  if ("secrets" in body) {
+    body.secrets = stripSecretsUpdatedAt(body.secrets, "update-action");
+  }
 
   return {
     method: "PATCH",
