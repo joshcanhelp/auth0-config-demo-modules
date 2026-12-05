@@ -21,3 +21,19 @@ export function stripFields(
   }
   return result;
 }
+
+// A secrets[] entry read back from the API never carries `value` (write-only, never echoed) -
+// only `{ name, updated_at }`. Shared by every entity whose write body can carry a secrets array
+// (actions, actions-modules): reusing a pulled/local record as that write body would otherwise
+// send `updated_at` straight back to an API call that only accepts `{ name, value }` on write, so
+// it's stripped from each entry here regardless of what else is in the body.
+export function stripSecretsUpdatedAt(secrets: unknown, context: string): unknown {
+  if (!Array.isArray(secrets)) return secrets;
+  return secrets.map((secret) => {
+    if (!secret || typeof secret !== "object") return secret;
+    if (!("updated_at" in secret)) return secret;
+    debugLog(`[${context}] stripping "secrets[].updated_at" - not accepted on this call`);
+    const { updated_at, ...rest } = secret as Record<string, unknown>;
+    return rest;
+  });
+}

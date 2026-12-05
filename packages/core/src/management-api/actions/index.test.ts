@@ -22,6 +22,15 @@ const rawAction = {
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   },
+  deployed_version: {
+    id: "v1",
+    number: 1,
+    code: "module.exports = () => {};",
+    built_at: "2026-01-01T00:00:00.000Z",
+    status: "built",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+  },
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-02-01T00:00:00.000Z",
 };
@@ -46,7 +55,7 @@ function createFakeClient(response: unknown): ManagementApiClient {
 }
 
 describe("createActionsNamespace", () => {
-  it("strips current_version from get(), but keeps every other field", async () => {
+  it("strips current_version and deployed_version from get(), but keeps every other field", async () => {
     const actions = createActionsNamespace(createFakeClient(rawAction));
 
     const result = await actions.get("action-abc123");
@@ -54,7 +63,7 @@ describe("createActionsNamespace", () => {
     expect(result).toEqual(strippedAction);
   });
 
-  it("unwraps the { actions, total, ... } envelope and strips current_version from each one", async () => {
+  it("unwraps the { actions, total, ... } envelope and strips current_version/deployed_version from each one", async () => {
     const actions = createActionsNamespace(
       createFakeClient({ actions: [rawAction], total: 1, page: 0, per_page: 100 })
     );
@@ -64,7 +73,7 @@ describe("createActionsNamespace", () => {
     expect(result).toEqual([strippedAction]);
   });
 
-  it("strips current_version from create()'s and update()'s responses too", async () => {
+  it("strips current_version/deployed_version from create()'s and update()'s responses too", async () => {
     const actions = createActionsNamespace(createFakeClient(rawAction));
 
     await expect(
