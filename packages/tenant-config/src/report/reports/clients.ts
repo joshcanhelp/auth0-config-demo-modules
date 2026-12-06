@@ -1,8 +1,5 @@
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
-export type ClientReportFormat = "md" | "json";
-export const CLIENT_REPORT_FORMATS: readonly ClientReportFormat[] = ["md", "json"];
-
 export interface ClientReportRow {
   name: string;
   description: string;
@@ -21,28 +18,20 @@ function toReportRows(clients: Auth0Client[]): ClientReportRow[] {
     }));
 }
 
-function toMarkdown(rows: ClientReportRow[], tenantName: string): string {
+// Every report is Markdown only - both what gets printed to the terminal and what gets saved to
+// reports/, if asked to - see commands/report.ts's own printAndMaybeSave.
+export function buildClientsReport(clients: Auth0Client[], tenantName: string): string {
+  const rows = toReportRows(clients);
   const lines = [
     "# Clients Report",
     "",
     `**Tenant:** ${tenantName}`,
     "",
-    "| Name | Client ID | Type |",
-    "| --- | --- | --- |",
-    ...rows.map((row) => `| ${row.name} | ${row.client_id} | ${row.app_type} |`),
+    "| Name | Description | Client ID | Type |",
+    "| --- | --- | --- | --- |",
+    ...rows.map(
+      (row) => `| ${row.name} | ${row.description} | ${row.client_id} | ${row.app_type} |`
+    ),
   ];
   return lines.join("\n") + "\n";
-}
-
-function toJson(rows: ClientReportRow[], tenantName: string): string {
-  return JSON.stringify({ tenant: tenantName, clients: rows }, null, 2) + "\n";
-}
-
-export function buildClientsReport(
-  clients: Auth0Client[],
-  tenantName: string,
-  format: ClientReportFormat
-): string {
-  const rows = toReportRows(clients);
-  return format === "json" ? toJson(rows, tenantName) : toMarkdown(rows, tenantName);
 }

@@ -210,19 +210,25 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
 
 ## `report`
 
-Two nested subcommands, neither touching the Management API or writing to Auth0 - both only ever
-read what's already local and write into a `reports/` directory (created if missing) at the project
-root. A report overwrites the previous one for the same tenant/format/report type - re-run the
-command to refresh it.
+Never touches the Management API or writes to Auth0 - every report only ever reads what's already
+local. Prompts for which report to generate, prints its Markdown content to the terminal, then
+asks whether to also save it into a `reports/` directory (created if missing) at the project root.
+Declining leaves `reports/` untouched; saving overwrites the previous report of the same
+name/tenant rather than keeping a history - re-run the command for a fresh one.
 
-- `demo report clients` - a report of client names, descriptions, client IDs, and application
-  types, built from `tenants/<tenant>/clients/*.json` (same local-only reads as `validate`, so
-  `tenant_type` isn't required).
-  - `--tenant <name>` - skips interactive tenant selection.
-  - `--format <md|json>` - defaults to `md`.
-- `demo report user-schema` - a report of the project's `user-schema.ts` field definitions (the
-  same file `createApp.ts` loads at runtime). Not tenant-specific - no `--tenant` flag, and throws
-  if the project has no `user-schema.ts`.
+- `--tenant <name>` - skips interactive tenant selection, for a report that needs one (`clients`).
+  Ignored by a report that doesn't (`user-schema`).
+
+Reports:
+
+- **Clients** - client names, descriptions, client IDs, and application types, built from
+  `tenants/<tenant>/clients/*.json` (same local-only reads as `validate`, so `tenant_type` isn't
+  required).
+- **User schema** - the project's `user-schema.ts` field definitions (the same file `createApp.ts`
+  loads at runtime). Not tenant-specific, and throws if the project has no `user-schema.ts`.
+
+Every report is Markdown only, whether printed or saved - see `report/reports/clients.ts` and
+`report/reports/userSchema.ts` for where each one's content is actually built.
 
 ## `fix`
 

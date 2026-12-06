@@ -9,17 +9,12 @@ import {
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { readClients } from "auth0-config-demo-modules/packages/app/src/readClients.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import {
-  buildClientsReport,
-  CLIENT_REPORT_FORMATS,
-  type ClientReportFormat,
-} from "../report/reports/clients.js";
+import { buildClientsReport } from "../report/reports/clients.js";
 import { buildUserSchemaReport } from "../report/reports/userSchema.js";
 import { resolveReportPath } from "../report/utils/reportPath.js";
 
-interface ReportClientsOptions {
+interface ReportOptions {
   tenant?: string;
-  format: ClientReportFormat;
 }
 
 function reportsDir(): string {
@@ -32,15 +27,28 @@ function writeReport(path: string, content: string): void {
   console.log(`Report written to ${path}`);
 }
 
+// Every report ends here - print its Markdown content to the terminal, then ask whether to also
+// save it to reports/ (overwriting any earlier report of the same name/tenant, same as before -
+// re-run the command for a fresh one rather than keeping a history). Declining leaves reports/
+// untouched; the content is always one re-run away, so there's nothing to lose by saying no.
+async function printAndMaybeSave(
+  prompts: PromptSession,
+  content: string,
+  reportName: string,
+  tenantName?: string
+): Promise<void> {
+  console.log(`\n${content}`);
+  const save = await prompts.confirm("Save this report to a file?");
+  if (!save) return;
+
+  const reportPath = resolveReportPath(reportsDir(), reportName, "md", { tenantName });
+  writeReport(reportPath, content);
+}
+
 async function runClientsReport(
-  options: ReportClientsOptions,
+  options: ReportOptions,
   prompts: PromptSession
 ): Promise<void> {
-  assert(
-    CLIENT_REPORT_FORMATS.includes(options.format),
-    `Invalid --format "${options.format}". Expected ${CLIENT_REPORT_FORMATS.join(" or ")}.`
-  );
-
   const tenantsRoot = join(process.cwd(), "tenants");
   const { tenantName, tenantDir } = await resolveTenantDirectory(
     tenantsRoot,
@@ -49,14 +57,11 @@ async function runClientsReport(
   );
 
   const clients = readClients(tenantDir);
-  const content = buildClientsReport(clients, tenantName, options.format);
-  const reportPath = resolveReportPath(reportsDir(), "clients", options.format, {
-    tenantName,
-  });
-  writeReport(reportPath, content);
+  const content = buildClientsReport(clients, tenantName);
+  await printAndMaybeSave(prompts, content, "clients", tenantName);
 }
 
-async function runUserSchemaReport(): Promise<void> {
+async function runUserSchemaReport(prompts: PromptSession): Promise<void> {
   // user-schema.ts lives at the project root, not per-tenant - see loadTenantUserSchema's
   // other call site in packages/app/src/createApp.ts.
   const projectRoot = process.cwd();
@@ -65,37 +70,45 @@ async function runUserSchemaReport(): Promise<void> {
   assert(schema, `No user-schema.ts found in ${projectRoot}`);
 
   const content = buildUserSchemaReport(schema);
-  const reportPath = resolveReportPath(reportsDir(), "user-schema", "md");
-  writeReport(reportPath, content);
+  await printAndMaybeSave(prompts, content, "user-schema");
+}
+
+async function runReport(options: ReportOptions, prompts: PromptSession): Promise<void> {
+  const reportKey = await prompts.select<"clients" | "user-schema">(
+    "Which report do you want to generate?",
+    [
+      {
+        label: "Clients - names, descriptions, client IDs, and application types",
+        value: "clients",
+      },
+      {
+        label: "User schema - this project's user-schema.ts fields",
+        value: "user-schema",
+      },
+    ]
+  );
+
+  if (reportKey === "clients") {
+    await runClientsReport(options, prompts);
+  } else {
+    await runUserSchemaReport(prompts);
+  }
 }
 
 export function registerReportCommand(program: Command): void {
-  const report = program
+  program
     .command("report")
     .description(
-      "Generate a report from a tenant's local config - never writes to Auth0."
-    );
-
-  report
-    .command("clients")
-    .description("List client names, descriptions, client IDs, and application types.")
-    .option("--tenant <name>", "tenant directory name (skips interactive selection)")
-    .option(
-      "--format <format>",
-      `report format (${CLIENT_REPORT_FORMATS.join("|")})`,
-      "md"
+      "Generate a report from a tenant's local config - never writes to Auth0. Prompts for " +
+        "which report to generate, prints it to the terminal, then asks whether to save it."
     )
-    .action(async (options: ReportClientsOptions) => {
+    .option("--tenant <name>", "tenant directory name (skips interactive selection)")
+    .action(async (options: ReportOptions) => {
       const prompts = new PromptSession();
       try {
-        await runClientsReport(options, prompts);
+        await runReport(options, prompts);
       } finally {
         prompts.close();
       }
     });
-
-  report
-    .command("user-schema")
-    .description("Document the project's user-schema.ts fields.")
-    .action(() => runUserSchemaReport());
 }
