@@ -2,12 +2,24 @@ import Table from "cli-table3";
 
 // A plain string/number cell wraps at word (space) boundaries by default once its column has a
 // fixed width (see renderTerminalTable's wordWrap option below) - fine for free-text prose, but a
-// single unbroken token (a dotted key, a comma-free claim name) has no space to break on, so it
-// gets truncated with an ellipsis instead of wrapping at all. Use this to force a character-level
-// wrap for a cell like that instead - see userSchema.ts's Key/claim columns for where this
-// matters.
+// single unbroken token (a comma-free claim name) has no space to break on, so it gets truncated
+// with an ellipsis instead of wrapping at all. Use this to force a character-level wrap for a cell
+// like that instead - see userSchema.ts's claim columns for where this matters. For a dotted key,
+// prefer breakBeforeDots below - breaking at its own natural segments reads far better than an
+// arbitrary character cut.
 export function noWordBoundaryCell(content: string): Table.CellOptions {
   return { content, wrapOnWordBoundary: false };
+}
+
+// Inserts a newline before every "." so a dotted key (e.g. "app_metadata.pods_profile.member_id")
+// wraps at its own natural segment boundaries - "app_metadata" / ".pods_profile" / ".member_id" -
+// instead of an arbitrary character cut partway through a segment. wordWrap: false tells cli-
+// table3 to use exactly these newlines rather than re-wrapping the result itself. It does NOT
+// disable the column's own width cap, though - a single segment still longer than the column gets
+// truncated with an ellipsis like any other line would, so pair this with an auto (null) colWidths
+// entry for that column unless every segment is already known to fit.
+export function breakBeforeDots(content: string): Table.CellOptions {
+  return { content: content.replace(/\./g, "\n."), wordWrap: false };
 }
 
 export interface TerminalTableOptions {

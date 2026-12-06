@@ -60,7 +60,13 @@ export async function buildTenantReportRows(
     const domain = resolveTenantDomain(tenantDir);
     const type = resolveTenantType(tenantDir);
     const { ready, note } = await checkReadiness(tenantDir, domain, tenant.env);
-    rows.push({ name: tenant.name, type: type ?? "-", domain: domain ?? "-", ready, note });
+    rows.push({
+      name: tenant.name,
+      type: type ?? "-",
+      domain: domain ?? "-",
+      ready,
+      note,
+    });
   }
   return rows;
 }

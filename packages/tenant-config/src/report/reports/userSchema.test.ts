@@ -51,14 +51,17 @@ describe("buildUserSchemaTerminalTable", () => {
     expect(output).toContain("app_metadata");
   });
 
-  it("wraps a key too long for its column across lines instead of truncating it", () => {
+  it("breaks a dotted key before each dot instead of truncating or cutting mid-segment", () => {
     const output = buildUserSchemaTerminalTable(schema);
 
     // cli-table3's own truncation marker - its absence means nothing was cut off.
     expect(output).not.toContain("…");
-    // Split across at least two physical lines, not left to overflow the column on one.
-    expect(output).toContain("app_metadata.pods_");
-    expect(output).toContain("profile.member_id");
+    // Each segment lands on its own line, the dot carried onto the start of the next one.
+    expect(output).toContain("app_metadata");
+    expect(output).toContain(".pods_profile");
+    expect(output).toContain(".member_id");
+    // Not split arbitrarily mid-segment.
+    expect(output).not.toContain("app_metadata.");
   });
 
   it("wraps a long access token claim across lines instead of truncating it", () => {

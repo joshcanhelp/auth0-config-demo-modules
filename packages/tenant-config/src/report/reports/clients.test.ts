@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
-import { buildClientsReport, buildClientsTerminalTable, toReportRows } from "./clients.js";
+import {
+  buildClientsReport,
+  buildClientsTerminalTable,
+  toReportRows,
+} from "./clients.js";
 
 const clients: Auth0Client[] = [
   {
@@ -29,7 +33,12 @@ const clients: Auth0Client[] = [
 describe("toReportRows", () => {
   it("sorts by name and defaults a missing description to an empty string", () => {
     expect(toReportRows(clients)).toEqual([
-      { name: "Alpha App", description: "", client_id: "abc123", app_type: "regular_web" },
+      {
+        name: "Alpha App",
+        description: "",
+        client_id: "abc123",
+        app_type: "regular_web",
+      },
       {
         name: "Zeta App",
         description: "The second app, alphabetically last",

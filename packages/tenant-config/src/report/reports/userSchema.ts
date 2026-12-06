@@ -3,7 +3,11 @@ import type {
   PrimitiveFieldDef,
   GroupFieldDef,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
-import { noWordBoundaryCell, renderTerminalTable } from "../utils/terminalTable.js";
+import {
+  breakBeforeDots,
+  noWordBoundaryCell,
+  renderTerminalTable,
+} from "../utils/terminalTable.js";
 
 function formatPrimitiveField(
   key: string,
@@ -120,16 +124,25 @@ function toReportRows(schema: UserSchemaDef, parentKey?: string): UserSchemaRepo
 // headings, built from the same fields buildUserSchemaReport covers (just flattened - see
 // toReportRows). No separate Name column here - Key already identifies the field, and dropping
 // the (usually redundant) display name keeps this reference-sized instead of needlessly wide; the
-// saved Markdown still shows both. Key and the two claim columns are typically one long unbroken
-// token (a dotted key, a claim string) rather than prose, so plain word-boundary wrapping can't
-// break them at all - noWordBoundaryCell forces a character-level wrap instead of letting them
-// get truncated. Description is real prose, so it keeps the default word-boundary wrap.
+// saved Markdown still shows both. Key wraps at its own dot-separated segments (breakBeforeDots)
+// rather than an arbitrary character cut - column width left auto so it sizes to the widest
+// segment, not the whole key. The two claim columns are typically one long unbroken token with no
+// natural break point, so they get a character-level wrap instead (noWordBoundaryCell). Description
+// is real prose, so it keeps the default word-boundary wrap.
 export function buildUserSchemaTerminalTable(schema: UserSchemaDef): string {
   const rows = toReportRows(schema);
   return renderTerminalTable(
-    ["Key", "Type", "Editable", "Required", "ID Token Claim", "Access Token Claim", "Description"],
+    [
+      "Key",
+      "Type",
+      "Editable",
+      "Required",
+      "ID Token Claim",
+      "Access Token Claim",
+      "Description",
+    ],
     rows.map((row) => [
-      noWordBoundaryCell(row.key),
+      breakBeforeDots(row.key),
       row.type,
       row.editable,
       row.required,
@@ -137,6 +150,6 @@ export function buildUserSchemaTerminalTable(schema: UserSchemaDef): string {
       noWordBoundaryCell(row.accessTokenClaim),
       row.description,
     ]),
-    { colWidths: [20, null, null, null, 16, 20, 30] }
+    { colWidths: [null, null, null, null, 16, 20, 30] }
   );
 }

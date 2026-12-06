@@ -96,7 +96,10 @@ describe("buildTenantReportRows", () => {
       })
     );
     const tenants: ExistingTenant[] = [
-      { name: "ready-tenant", env: { M2M_CLIENT_ID: "abc", M2M_CLIENT_SECRET: "secret" } },
+      {
+        name: "ready-tenant",
+        env: { M2M_CLIENT_ID: "abc", M2M_CLIENT_SECRET: "secret" },
+      },
     ];
 
     const rows = await buildTenantReportRows(tenants, tenantsRoot);
@@ -118,9 +121,14 @@ describe("buildTenantReportRows", () => {
       domain: "my-tenant.us.auth0.com",
       tenant_type: "PUSH",
     });
-    mockFetch.mockResolvedValue(makeTokenResponse({ error: "access_denied" }, false, 401));
+    mockFetch.mockResolvedValue(
+      makeTokenResponse({ error: "access_denied" }, false, 401)
+    );
     const tenants: ExistingTenant[] = [
-      { name: "broken-tenant", env: { M2M_CLIENT_ID: "abc", M2M_CLIENT_SECRET: "wrong" } },
+      {
+        name: "broken-tenant",
+        env: { M2M_CLIENT_ID: "abc", M2M_CLIENT_SECRET: "wrong" },
+      },
     ];
 
     const rows = await buildTenantReportRows(tenants, tenantsRoot);
@@ -130,7 +138,9 @@ describe("buildTenantReportRows", () => {
   });
 
   it("defaults type to '-' when tenant_type isn't set", async () => {
-    await writeTenantConfig(tenantsRoot, "typeless", { domain: "my-tenant.us.auth0.com" });
+    await writeTenantConfig(tenantsRoot, "typeless", {
+      domain: "my-tenant.us.auth0.com",
+    });
     mockFetch.mockResolvedValue(
       makeTokenResponse({ access_token: "fake-token", expires_in: 86400 })
     );
