@@ -26,6 +26,7 @@
     "watch": "tsx src/scripts/watch.ts",
     "report": "tsx bin/demo.ts report",
     "fix": "tsx bin/demo.ts fix",
+    "delete": "tsx bin/demo.ts delete",
     "validate": "tsx bin/demo.ts validate",
     "validate:list": "tsx bin/demo.ts validate-list",
     "modules:local": "npm install auth0-config-demo-modules@file:.",

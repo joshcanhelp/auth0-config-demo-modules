@@ -1,0 +1,229 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { access, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
+import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import { deleteRemoteRecords, deleteSingleFile, planRemoteDeletion } from "./deleteEntity.js";
+
+const fakeClients: Record<string, unknown>[] = [
+  { client_id: "abc123", name: "My App" },
+  { client_id: "def456", name: "Orphaned App" },
+];
+
+const fakeEntity: EntityDefinition = {
+  name: "clients",
+  list: async () => fakeClients,
+  get: async (_api, id) => fakeClients.find((c) => c.client_id === id)!,
+  create: async (_api, body) => body,
+  update: async (_api, _id, body) => body,
+  delete: async () => {},
+  identifierField: "client_id",
+  fileName: (record) => String(record.name),
+};
+
+const fakeApi = {} as Auth0ManagementApiClient;
+
+async function writeLocalFile(
+  dir: string,
+  fileName: string,
+  record: Record<string, unknown>
+): Promise<void> {
+  await mkdir(join(dir, "clients"), { recursive: true });
+  await writeFile(join(dir, "clients", `${fileName}.json`), JSON.stringify(record));
+}
+
+describe("planRemoteDeletion", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("finds remote records with no local file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+
+    const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
+
+    expect(plan.orphanedRemoteRecords).toEqual([{ id: "def456", label: "Orphaned App" }]);
+    expect(plan.localOnlyFileNames).toEqual([]);
+  });
+
+  it("reports a local file whose id isn't live as localOnlyFileNames, without deleting it", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+    await writeLocalFile(dir, "Already Gone", { client_id: "zzz999", name: "Already Gone" });
+
+    const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
+
+    expect(plan.localOnlyFileNames).toEqual(["Already Gone"]);
+    await expect(access(join(dir, "clients", "Already Gone.json"))).resolves.toBeUndefined();
+  });
+
+  it("leaves a local file with no identifierField out of both lists", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "New App", { name: "New App" });
+
+    const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
+
+    expect(plan.orphanedRemoteRecords).toEqual([
+      { id: "abc123", label: "My App" },
+      { id: "def456", label: "Orphaned App" },
+    ]);
+    expect(plan.localOnlyFileNames).toEqual([]);
+  });
+
+  it("finds nothing orphaned when every remote record already has a local file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+    await writeLocalFile(dir, "Orphaned App", { client_id: "def456", name: "Orphaned App" });
+
+    const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
+
+    expect(plan.orphanedRemoteRecords).toEqual([]);
+    expect(plan.localOnlyFileNames).toEqual([]);
+  });
+});
+
+describe("deleteRemoteRecords", () => {
+  it("deletes every given record and returns their ids", async () => {
+    const deletedCalls: string[] = [];
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async (_api, id) => {
+        deletedCalls.push(id);
+      },
+    };
+
+    const result = await deleteRemoteRecords(fakeApi, entity, [
+      { id: "abc123", label: "My App" },
+      { id: "def456", label: "Orphaned App" },
+    ]);
+
+    expect(result).toEqual(["abc123", "def456"]);
+    expect(deletedCalls).toEqual(["abc123", "def456"]);
+  });
+
+  it("swallows a 404 instead of erroring the rest of the batch", async () => {
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async (_api, id) => {
+        if (id === "def456") {
+          throw new ManagementApiError(404, "/clients/def456", "Not Found");
+        }
+      },
+    };
+
+    const result = await deleteRemoteRecords(fakeApi, entity, [
+      { id: "abc123", label: "My App" },
+      { id: "def456", label: "Orphaned App" },
+    ]);
+
+    expect(result).toEqual(["abc123", "def456"]);
+  });
+
+  it("doesn't swallow an error that isn't a 404", async () => {
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async () => {
+        throw new ManagementApiError(500, "/clients/abc123", "Internal Server Error");
+      },
+    };
+
+    await expect(
+      deleteRemoteRecords(fakeApi, entity, [{ id: "abc123", label: "My App" }])
+    ).rejects.toThrow(/500/);
+  });
+});
+
+describe("deleteSingleFile", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("deletes the remote record and removes the local file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+    let deletedId: string | undefined;
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async (_api, id) => {
+        deletedId = id;
+      },
+    };
+
+    await deleteSingleFile(fakeApi, dir, entity, "My App");
+
+    expect(deletedId).toBe("abc123");
+    await expect(access(join(dir, "clients", "My App.json"))).rejects.toThrow();
+  });
+
+  it("only removes the local file when it has no identifierField yet", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "New App", { name: "New App" });
+    let deleteCalled = false;
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async () => {
+        deleteCalled = true;
+      },
+    };
+
+    await deleteSingleFile(fakeApi, dir, entity, "New App");
+
+    expect(deleteCalled).toBe(false);
+    await expect(access(join(dir, "clients", "New App.json"))).rejects.toThrow();
+  });
+
+  it("removes the local file even when the remote record is already gone (404)", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "Gone App", { client_id: "zzz999", name: "Gone App" });
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async () => {
+        throw new ManagementApiError(404, "/clients/zzz999", "Not Found");
+      },
+    };
+
+    await deleteSingleFile(fakeApi, dir, entity, "Gone App");
+
+    await expect(access(join(dir, "clients", "Gone App.json"))).rejects.toThrow();
+  });
+
+  it("doesn't swallow a remote delete error that isn't a 404", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+    const entity: EntityDefinition = {
+      ...fakeEntity,
+      delete: async () => {
+        throw new ManagementApiError(500, "/clients/abc123", "Internal Server Error");
+      },
+    };
+
+    await expect(deleteSingleFile(fakeApi, dir, entity, "My App")).rejects.toThrow(/500/);
+    await expect(access(join(dir, "clients", "My App.json"))).resolves.toBeUndefined();
+  });
+
+  it("removes the whole record directory for a codeField entity", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await mkdir(join(dir, "actions", "My Action"), { recursive: true });
+    await writeFile(
+      join(dir, "actions", "My Action", "metadata.json"),
+      JSON.stringify({ id: "abc123", name: "My Action" })
+    );
+    await writeFile(join(dir, "actions", "My Action", "code.js"), "");
+    const actionEntity: EntityDefinition = {
+      ...fakeEntity,
+      name: "actions",
+      identifierField: "id",
+      codeField: "code",
+    };
+
+    await deleteSingleFile(fakeApi, dir, actionEntity, "My Action");
+
+    await expect(access(join(dir, "actions", "My Action"))).rejects.toThrow();
+  });
+});

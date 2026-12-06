@@ -16,6 +16,7 @@ const fakeEntity: EntityDefinition = {
   get: async (_api, id) => fakeClients.find((c) => c.client_id === id)!,
   create: async (_api, body) => body,
   update: async (_api, _id, body) => body,
+  delete: async () => {},
   identifierField: "client_id",
   fileName: (record) => String(record.name),
 };

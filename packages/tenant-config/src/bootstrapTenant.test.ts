@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExistingTenant } from "auth0-config-demo-modules/packages/core/src/index.js";
 import {
+  assertDeleteAccess,
   assertTokenHasWriteScope,
   assertWriteAccess,
   pickTenantName,
@@ -44,13 +45,35 @@ describe("assertWriteAccess", () => {
   });
 
   it("throws for a PULL tenant", () => {
-    expect(() => assertWriteAccess("my-tenant", "PULL")).toThrow(
-      /is a PULL \(read-only\) tenant/
-    );
+    expect(() => assertWriteAccess("my-tenant", "PULL")).toThrow(/is a PULL tenant/);
+  });
+
+  it("throws for a DELETE tenant", () => {
+    expect(() => assertWriteAccess("my-tenant", "DELETE")).toThrow(/is a DELETE tenant/);
   });
 
   it("throws when tenant_type is missing", () => {
     expect(() => assertWriteAccess("my-tenant", undefined)).toThrow(
+      /missing or has an invalid "tenant_type"/
+    );
+  });
+});
+
+describe("assertDeleteAccess", () => {
+  it("does nothing for a DELETE tenant", () => {
+    expect(() => assertDeleteAccess("my-tenant", "DELETE")).not.toThrow();
+  });
+
+  it("throws for a PUSH tenant", () => {
+    expect(() => assertDeleteAccess("my-tenant", "PUSH")).toThrow(/is a PUSH tenant/);
+  });
+
+  it("throws for a PULL tenant", () => {
+    expect(() => assertDeleteAccess("my-tenant", "PULL")).toThrow(/is a PULL tenant/);
+  });
+
+  it("throws when tenant_type is missing", () => {
+    expect(() => assertDeleteAccess("my-tenant", undefined)).toThrow(
       /missing or has an invalid "tenant_type"/
     );
   });
@@ -73,6 +96,13 @@ describe("assertTokenHasWriteScope", () => {
     const token = tokenWithScope("");
     expect(() => assertTokenHasWriteScope("my-tenant", token)).toThrow(
       /only has read scopes/
+    );
+  });
+
+  it("names the given tenant type label in the message", () => {
+    const token = tokenWithScope("read:clients");
+    expect(() => assertTokenHasWriteScope("my-tenant", token, "DELETE")).toThrow(
+      /is a DELETE tenant but/
     );
   });
 });

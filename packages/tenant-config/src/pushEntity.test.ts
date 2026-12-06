@@ -21,6 +21,7 @@ const fakeEntity: EntityDefinition = {
     client_id: `created-${body.name as string}`,
   }),
   update: async (_api, id, body) => ({ ...body, client_id: id, updated: true }),
+  delete: async () => {},
   identifierField: "client_id",
   fileName: (record) => String(record.name),
 };

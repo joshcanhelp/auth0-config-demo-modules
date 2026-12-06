@@ -1,0 +1,265 @@
+import { strict as assert } from "node:assert";
+import { join, resolve } from "node:path";
+import type { Command } from "commander";
+import {
+  PromptSession,
+  printStepDone,
+  printStepInfo,
+  printWarning,
+} from "auth0-config-demo-modules/packages/core/src/index.js";
+import { bootstrapTenant } from "../bootstrapTenant.js";
+import { deleteRemoteRecords, deleteSingleFile, planRemoteDeletion } from "../deleteEntity.js";
+import {
+  ENTITY_REGISTRY,
+  findEntityDefinition,
+  type Auth0ManagementApiClient,
+  type EntityDefinition,
+} from "../entityRegistry.js";
+import { localEntityNames, localFileNames } from "../localEntityFiles.js";
+import { resolveFileTarget } from "../resolveFileTarget.js";
+
+interface DeleteOptions {
+  tenant?: string;
+  file?: string;
+  entity?: string[];
+  all: boolean;
+  yes: boolean;
+}
+
+function requireEntity(name: string): EntityDefinition {
+  const entity = findEntityDefinition(name);
+  assert(
+    entity,
+    `Unknown entity "${name}". Known entities: ${ENTITY_REGISTRY.map((e) => e.name).join(", ")}`
+  );
+  return entity;
+}
+
+function fileLabel(entity: EntityDefinition, baseFileName: string): string {
+  return entity.codeField
+    ? `${entity.name}/${baseFileName}/`
+    : `${entity.name}/${baseFileName}.json`;
+}
+
+// Plans, confirms (unless skipConfirm), then deletes every orphaned remote record for one entity
+// type - a local file whose own id isn't live either is only ever reported (localOnlyFileNames),
+// never acted on here, since that's a different problem (see deleteEntity.ts's own comment).
+async function deleteOrphansAndReport(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition,
+  prompts: PromptSession,
+  skipConfirm: boolean
+): Promise<void> {
+  const { orphanedRemoteRecords, localOnlyFileNames } = await planRemoteDeletion(
+    api,
+    tenantDir,
+    entity
+  );
+
+  if (localOnlyFileNames.length > 0) {
+    printStepInfo(
+      `${localOnlyFileNames.length} local ${entity.name} file` +
+        `${localOnlyFileNames.length === 1 ? "" : "s"} ` +
+        `${localOnlyFileNames.length === 1 ? "doesn't" : "don't"} exist on the tenant ` +
+        `(left alone): ${localOnlyFileNames.join(", ")}`
+    );
+  }
+
+  if (orphanedRemoteRecords.length === 0) {
+    printStepDone(`No orphaned ${entity.name} records on the tenant - nothing to delete.`);
+    return;
+  }
+
+  printWarning(
+    `About to permanently delete ${orphanedRemoteRecords.length} ${entity.name} record` +
+      `${orphanedRemoteRecords.length === 1 ? "" : "s"} from the tenant - no local file ` +
+      `represents ${orphanedRemoteRecords.length === 1 ? "it" : "them"}:`
+  );
+  for (const record of orphanedRemoteRecords) {
+    prompts.print(`  - ${record.label} (${record.id})`);
+  }
+
+  const confirmed =
+    skipConfirm ||
+    (await prompts.confirm(
+      `Delete ${orphanedRemoteRecords.length} ${entity.name} record` +
+        `${orphanedRemoteRecords.length === 1 ? "" : "s"}?`
+    ));
+  if (!confirmed) {
+    printStepInfo("Skipped - nothing deleted.");
+    return;
+  }
+
+  const deleted = await deleteRemoteRecords(api, entity, orphanedRemoteRecords);
+  printStepDone(
+    `Deleted ${deleted.length} ${entity.name} record${deleted.length === 1 ? "" : "s"}`
+  );
+}
+
+// Confirms (unless skipConfirm), then deletes the one record a local file represents, remotely
+// and locally.
+async function deleteSingleFileAndReport(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string,
+  prompts: PromptSession,
+  skipConfirm: boolean
+): Promise<void> {
+  const label = fileLabel(entity, baseFileName);
+  const confirmed =
+    skipConfirm ||
+    (await prompts.confirm(`Permanently delete "${label}" from the tenant and locally?`));
+  if (!confirmed) {
+    printStepInfo("Skipped - nothing deleted.");
+    return;
+  }
+
+  await deleteSingleFile(api, tenantDir, entity, baseFileName);
+  printStepDone(`Deleted ${label}`);
+}
+
+// The bare `delete` fallback when none of --file/--entity/--all were given - always confirms,
+// same as every other interactive path through this command (--yes only applies to the flag
+// modes, meant for scripting).
+async function promptAndDelete(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  prompts: PromptSession
+): Promise<void> {
+  const mode = await prompts.select<"file" | "entity" | "all">(
+    "What do you want to delete?",
+    [
+      { label: "A specific file (removes it from the tenant and locally)", value: "file" },
+      {
+        label: "Remote records with no local file, for a specific entity type",
+        value: "entity",
+      },
+      {
+        label: "Remote records with no local file, for every entity type",
+        value: "all",
+      },
+    ]
+  );
+
+  if (mode === "all") {
+    for (const entity of ENTITY_REGISTRY) {
+      await deleteOrphansAndReport(api, tenantDir, entity, prompts, false);
+    }
+    return;
+  }
+
+  if (mode === "entity") {
+    const entity = await prompts.select(
+      "Which entity type?",
+      ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
+    );
+    await deleteOrphansAndReport(api, tenantDir, entity, prompts, false);
+    return;
+  }
+
+  // mode === "file"
+  const localNames = await localEntityNames(tenantDir);
+  assert(
+    localNames.length > 0,
+    "No local entity directories exist yet to pick a file from."
+  );
+  const entityName = await prompts.select(
+    "Which entity type?",
+    localNames.map((name) => ({ label: name, value: name }))
+  );
+  const entity = requireEntity(entityName);
+  const fileNames = await localFileNames(tenantDir, entity);
+  assert(fileNames.length > 0, `No local files exist yet for "${entityName}".`);
+  const baseFileName = await prompts.select(
+    "Which file?",
+    fileNames.map((name) => ({ label: name, value: name }))
+  );
+  await deleteSingleFileAndReport(api, tenantDir, entity, baseFileName, prompts, false);
+}
+
+async function runDelete(options: DeleteOptions, prompts: PromptSession): Promise<void> {
+  const modesGiven = [options.file, options.entity, options.all || null].filter(
+    Boolean
+  ).length;
+  assert(modesGiven <= 1, "Pass only one of --file, --entity, or --all.");
+
+  const tenantsRoot = join(process.cwd(), "tenants");
+
+  if (options.file) {
+    const target = resolveFileTarget(resolve(options.file), tenantsRoot);
+    assert(
+      !options.tenant || options.tenant === target.tenantName,
+      `--tenant "${options.tenant}" doesn't match the tenant in --file's path ("${target.tenantName}")`
+    );
+    // Fails immediately if this tenant isn't DELETE type - before an API client is even built.
+    const { tenantDir, api } = await bootstrapTenant(
+      tenantsRoot,
+      prompts,
+      target.tenantName,
+      { requireDeleteAccess: true }
+    );
+    await deleteSingleFileAndReport(
+      api,
+      tenantDir,
+      requireEntity(target.entityName),
+      target.baseFileName,
+      prompts,
+      options.yes
+    );
+    return;
+  }
+
+  const { tenantDir, api } = await bootstrapTenant(tenantsRoot, prompts, options.tenant, {
+    requireDeleteAccess: true,
+  });
+
+  if (options.entity && options.entity.length > 0) {
+    for (const name of options.entity) {
+      await deleteOrphansAndReport(api, tenantDir, requireEntity(name), prompts, options.yes);
+    }
+    return;
+  }
+
+  if (options.all) {
+    for (const entity of ENTITY_REGISTRY) {
+      await deleteOrphansAndReport(api, tenantDir, entity, prompts, options.yes);
+    }
+    return;
+  }
+
+  await promptAndDelete(api, tenantDir, prompts);
+}
+
+export function registerDeleteCommand(program: Command): void {
+  program
+    .command("delete")
+    .description(
+      "Permanently delete records from Auth0. Requires a DELETE tenant - fails immediately " +
+        "for any other tenant_type."
+    )
+    .option("--tenant <name>", "tenant directory name (skips interactive selection)")
+    .option(
+      "--file <path>",
+      "delete only the record this local file represents, from the tenant and locally"
+    )
+    .option(
+      "--entity <name...>",
+      "delete every remote record for these entity types that has no local file"
+    )
+    .option(
+      "--all",
+      "delete every remote record, for every entity type, that has no local file",
+      false
+    )
+    .option("--yes", "skip the confirmation prompt before deleting", false)
+    .action(async (options: DeleteOptions) => {
+      const prompts = new PromptSession();
+      try {
+        await runDelete(options, prompts);
+      } finally {
+        prompts.close();
+      }
+    });
+}

@@ -410,7 +410,9 @@ export function registerInitCommand(program: Command): void {
             "and grant it " +
               (tenantType === "PUSH"
                 ? "read, create, update, and delete scopes"
-                : "read scopes") +
+                : tenantType === "DELETE"
+                  ? "read and delete scopes"
+                  : "read scopes") +
               " for every entity this tool should manage.",
           ]);
         }

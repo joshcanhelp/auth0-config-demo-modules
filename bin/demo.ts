@@ -14,6 +14,7 @@ import { registerBulkImportCommand } from "auth0-config-demo-modules/packages/bu
 import { registerInitCommand } from "auth0-config-demo-modules/packages/init/src/index.js";
 import {
   registerCloneCommand,
+  registerDeleteCommand,
   registerFixCommand,
   registerGenerateCommand,
   registerPullCommand,
@@ -53,6 +54,7 @@ registerPushCommand(program);
 registerReportCommand(program);
 registerWatchCommand(program);
 registerFixCommand(program);
+registerDeleteCommand(program);
 registerBulkImportCommand(program);
 
 program.parse();

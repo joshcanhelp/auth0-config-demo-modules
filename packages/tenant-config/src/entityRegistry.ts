@@ -40,6 +40,9 @@ export interface EntityDefinition {
     id: string,
     body: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
+  // Permanently removes a record from the tenant - what `delete` uses. Every entity module has
+  // its own delete already at the management-api layer, so this is never optional here.
+  delete(api: Auth0ManagementApiClient, id: string): Promise<void>;
   // Optional: given a record immediately after `create`, returns it with any additional
   // local-only logic applied (e.g. patching a client's callback/logout/origin URLs based on its
   // app_type). `import` redeploys the result via `update` whenever this is defined, so no entity
@@ -81,6 +84,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     get: (api, id) => api.clients.get(id),
     create: (api, body) => api.clients.create(body as CreateClientParams),
     update: (api, id, body) => api.clients.update(id, body as UpdateClientParams),
+    delete: (api, id) => api.clients.delete(id),
     afterCreate: (record) => {
       const client = record as Auth0Client;
       const { localAppPort, deployedAppBaseUrl } = loadProjectConfig(process.cwd());
@@ -113,6 +117,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.actionModules.create(body as unknown as CreateActionModuleParams),
     update: (api, id, body) =>
       api.actionModules.update(id, body as unknown as UpdateActionModuleParams),
+    delete: (api, id) => api.actionModules.delete(id),
     identifierField: "id",
     codeField: "code",
     hasSecrets: true,
@@ -126,6 +131,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     create: (api, body) => api.actions.create(body as unknown as CreateActionParams),
     update: (api, id, body) =>
       api.actions.update(id, body as unknown as UpdateActionParams),
+    delete: (api, id) => api.actions.delete(id),
     identifierField: "id",
     codeField: "code",
     hasSecrets: true,

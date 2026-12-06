@@ -45,9 +45,18 @@ describe("buildProjectPackageJson", () => {
     expect(result.scripts).toEqual({
       "start": "tsx ./serve.ts",
       "init": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts init",
+      "clone": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts clone",
+      "validate": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts validate",
+      "validate-list":
+        "tsx node_modules/auth0-config-demo-modules/bin/demo.ts validate-list",
       "pull": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts pull",
+      "generate": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts generate",
       "push": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts push",
+      "report": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts report",
       "watch": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts watch",
+      "fix": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts fix",
+      "delete": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts delete",
+      "bulk-import": "tsx node_modules/auth0-config-demo-modules/bin/demo.ts bulk-import",
       "test": "jest",
       "modules:local":
         "npm install auth0-config-demo-modules@file:../auth0-config-demo-modules",

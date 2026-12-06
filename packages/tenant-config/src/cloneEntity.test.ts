@@ -11,6 +11,7 @@ const fakeEntity: EntityDefinition = {
   get: async () => ({}),
   create: async () => ({}),
   update: async () => ({}),
+  delete: async () => {},
   identifierField: "client_id",
   fileName: (record) => String(record.name),
 };
@@ -31,6 +32,7 @@ const fakeActionEntity: EntityDefinition = {
   get: async () => ({}),
   create: async () => ({}),
   update: async () => ({}),
+  delete: async () => {},
   identifierField: "id",
   codeField: "code",
   fileName: (record) => String(record.name),

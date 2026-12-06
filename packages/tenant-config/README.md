@@ -1,8 +1,8 @@
 # auth0-demo-tenant-config
 
 The `demo validate`, `demo validate-list`, `demo pull`, `demo generate`, `demo push`,
-`demo report`, `demo watch`, and `demo fix` commands - everything to do with managing a tenant's
-config as local files, outside of a push/deploy.
+`demo report`, `demo watch`, `demo fix`, and `demo delete` commands - everything to do with
+managing a tenant's config as local files, outside of a push/deploy.
 
 `watch` is still a stub. `deploy` isn't part of this package - its logic still lives at the repo
 root (`src/deploy`) and is unaffected by it. See `projects/003 Restructure.md` for the full plan
@@ -202,8 +202,9 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
 - No mode flag - prompts for one, offering only files that already have an identifier for "a
   specific file" (a new one belongs to `--import` instead).
 - `--delete` and `--changed-only` are declared (matching `003 Restructure.md`'s planned flags) but
-  not implemented - `push` throws clearly if either is passed. `--delete` needs a new tenant type
-  (a third option alongside `PUSH`/`PULL`) that doesn't exist yet.
+  not implemented - `push` throws clearly if either is passed. Deleting records now lives in its
+  own `delete` command instead (below), gated behind its own tenant type rather than a flag on a
+  `PUSH` tenant.
 
 ## `report`
 
@@ -236,3 +237,30 @@ changed.
   client already up to date is left untouched.
   - `--tenant <name>` - skips interactive tenant selection; picks which tenant's clients get
     fixed, not where the port/deployed URL come from.
+
+## `delete`
+
+Permanently deletes records from Auth0 - the only command that does. Requires a `DELETE` tenant
+(`bootstrapTenant`'s `requireDeleteAccess`) - rejects anything else, including a `PUSH` tenant,
+before building a client at all; `init` or a hand edit to `tenant_type` in
+`tenants/<name>/.auth0vant.json` is what makes a tenant eligible. Every mode confirms before
+deleting (listing exactly what it's about to remove), unless `--yes` is passed.
+
+```bash
+npm run delete -- --tenant my-tenant --all              # every orphaned remote record, every entity type
+npm run delete -- --tenant my-tenant --entity clients    # orphaned remote records for one or more entity types
+npm run delete -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json"
+```
+
+- `--file <path>` - deletes only the one record a local file represents, both from the tenant and
+  the local file itself. A local file with no identifier yet (never pushed) has nothing to delete
+  remotely, so only the local file is removed. A remote record that's already gone (404) doesn't
+  block the local file from being removed.
+- `--entity <name...>` - for one or more entity types, deletes every remote record that has no
+  local file representing it (an "orphan"). A local file whose own id isn't live either is left
+  alone and reported as a count, not deleted - see `deleteEntity.ts`'s `planRemoteDeletion`.
+- `--all` - same, for every entity type `entityRegistry.ts` knows about (not just entity types
+  that already have a local directory, since the whole point is catching remote records with no
+  local file at all).
+- `--yes` - skips the confirmation prompt; meant for scripting, not everyday use.
+- No mode flag - prompts for one, same shape as `push`/`pull`'s own fallback.

@@ -10,6 +10,7 @@ import {
   localFileNames,
   localRecordsById,
   readEntityRecord,
+  removeLocalRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
 
@@ -23,6 +24,7 @@ const fakeEntity: EntityDefinition = {
   get: async () => ({}),
   create: async () => ({}),
   update: async () => ({}),
+  delete: async () => {},
   identifierField: "client_id",
   fileName: (record) => String(record.name),
 };
@@ -33,6 +35,7 @@ const fakeActionEntity: EntityDefinition = {
   get: async () => ({}),
   create: async () => ({}),
   update: async () => ({}),
+  delete: async () => {},
   identifierField: "id",
   codeField: "code",
   fileName: (record) => String(record.name),
@@ -204,6 +207,35 @@ describe("codeField sidecar round-trip", () => {
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ id: "abc123", name: "New Action" });
+  });
+});
+
+describe("removeLocalRecord", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("deletes a flat file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "clients"), { recursive: true });
+    await writeFile(join(dir, "clients", "Gone App.json"), "{}");
+
+    await removeLocalRecord(dir, fakeEntity, "Gone App");
+
+    await expect(access(join(dir, "clients", "Gone App.json"))).rejects.toThrow();
+  });
+
+  it("deletes a codeField entity's whole record directory", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "actions", "Gone Action"), { recursive: true });
+    await writeFile(join(dir, "actions", "Gone Action", "metadata.json"), "{}");
+    await writeFile(join(dir, "actions", "Gone Action", "code.js"), "");
+
+    await removeLocalRecord(dir, fakeActionEntity, "Gone Action");
+
+    await expect(access(join(dir, "actions", "Gone Action"))).rejects.toThrow();
   });
 });
 

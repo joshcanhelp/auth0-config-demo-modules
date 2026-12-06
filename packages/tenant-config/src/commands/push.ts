@@ -221,7 +221,8 @@ async function promptAndPush(
 async function runPush(options: PushOptions, prompts: PromptSession): Promise<void> {
   assert(
     !options.delete,
-    '--delete is not implemented yet - it needs a new tenant type ("DELETE") that doesn\'t exist yet.'
+    "--delete is not implemented on push - use the separate `delete` command instead, which " +
+      "requires a DELETE-type tenant."
   );
   assert(!options.changedOnly, "--changed-only is not implemented yet.");
 
@@ -308,7 +309,7 @@ export function registerPushCommand(program: Command): void {
     .option("--changed-only", "push only files changed since the last pull/push", false)
     .option(
       "--delete",
-      "allow deleting records that exist in the tenant but not locally",
+      "not implemented - use the separate `delete` command instead",
       false
     )
     .action(async (options: PushOptions) => {

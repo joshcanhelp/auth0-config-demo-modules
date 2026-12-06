@@ -105,6 +105,26 @@ export async function readEntityRecord(
   return record;
 }
 
+// Removes a local record's file(s) from disk - a flat <entity>/<baseFileName>.json, or (for a
+// codeField entity) the whole <entity>/<baseFileName>/ directory, metadata and code sidecar
+// together. Shared by confirmAndRemoveMissingRecord (below) and `delete`'s own
+// deleteEntity.ts, which call this once a removal is already decided rather than duplicating the
+// flat-file-vs-directory branch themselves.
+export async function removeLocalRecord(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): Promise<void> {
+  if (entity.codeField) {
+    await rm(join(tenantDir, entity.name, baseFileName), {
+      recursive: true,
+      force: true,
+    });
+  } else {
+    await unlink(join(tenantDir, entity.name, `${baseFileName}.json`));
+  }
+}
+
 // Called when a 404 reveals a local file's record no longer exists on the tenant - asks before
 // deleting, since unlike every other local-file write in this module, this one discards work
 // instead of refreshing or replacing it. Returns whether it was actually deleted, so a caller
@@ -122,14 +142,7 @@ export async function confirmAndRemoveMissingRecord(
     `"${label}" no longer exists on the tenant - delete the local file${entity.codeField ? "s" : ""}?`
   );
   if (confirmed) {
-    if (entity.codeField) {
-      await rm(join(tenantDir, entity.name, baseFileName), {
-        recursive: true,
-        force: true,
-      });
-    } else {
-      await unlink(join(tenantDir, entity.name, `${baseFileName}.json`));
-    }
+    await removeLocalRecord(tenantDir, entity, baseFileName);
   }
   return confirmed;
 }

@@ -1,0 +1,92 @@
+import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
+import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import { localRecordsById, readEntityRecord, removeLocalRecord } from "./localEntityFiles.js";
+
+export interface OrphanedRemoteRecord {
+  id: string;
+  // Built from entity.fileName(record), same as a local file's own name would be - there's no
+  // local file for one of these, so this is the only human-readable label available for it.
+  label: string;
+}
+
+export interface RemoteDeletionPlan {
+  // Live records with no local file representing them at all - the `delete` command's actual
+  // delete targets.
+  orphanedRemoteRecords: OrphanedRemoteRecord[];
+  // Local files whose id isn't live either (already gone from the tenant, or never pushed) -
+  // reported only; nothing here writes to or deletes a local file, since that's a different
+  // problem than the one this command solves.
+  localOnlyFileNames: string[];
+}
+
+// Diffs a tenant's live records against what's local - the mirror image of pullEntity's own
+// remote-vs-local diff. pullEntity's staleFiles are local files with no live record (handled by
+// confirmAndRemoveMissingRecord); this is the other direction, live records with no local file.
+export async function planRemoteDeletion(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition
+): Promise<RemoteDeletionPlan> {
+  const records = await entity.list(api);
+  const localIds = await localRecordsById(tenantDir, entity);
+
+  const orphanedRemoteRecords: OrphanedRemoteRecord[] = [];
+  const remoteIds = new Set<string>();
+  for (const record of records) {
+    const id = record[entity.identifierField];
+    if (typeof id !== "string") continue;
+    remoteIds.add(id);
+    if (!localIds.has(id)) {
+      orphanedRemoteRecords.push({ id, label: entity.fileName(record) });
+    }
+  }
+
+  const localOnlyFileNames = [...localIds.entries()]
+    .filter(([id]) => !remoteIds.has(id))
+    .map(([, baseFileName]) => baseFileName);
+
+  return { orphanedRemoteRecords, localOnlyFileNames };
+}
+
+// Deletes every given remote record, one at a time - not in parallel, since each is its own
+// irreversible side effect, same reasoning as importAllNewFiles. A 404 (already gone - e.g.
+// deleted by someone else between planning this and running it) is swallowed rather than erroring
+// the rest of the batch, same as pushEntity's staleFiles handling of a vanished record.
+export async function deleteRemoteRecords(
+  api: Auth0ManagementApiClient,
+  entity: EntityDefinition,
+  records: OrphanedRemoteRecord[]
+): Promise<string[]> {
+  const deletedIds: string[] = [];
+  for (const { id } of records) {
+    try {
+      await entity.delete(api, id);
+    } catch (err) {
+      if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
+    }
+    deletedIds.push(id);
+  }
+  return deletedIds;
+}
+
+// Deletes the one record a local file represents, both remotely and locally. A local file with no
+// identifierField yet (never pushed) has nothing to delete remotely, so only its local file is
+// removed. A 404 on the remote delete (already gone) is swallowed rather than blocking the local
+// removal that was actually asked for.
+export async function deleteSingleFile(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): Promise<void> {
+  const record = await readEntityRecord(tenantDir, entity, baseFileName);
+  const id = record[entity.identifierField];
+  if (typeof id === "string") {
+    try {
+      await entity.delete(api, id);
+    } catch (err) {
+      if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
+    }
+  }
+  await removeLocalRecord(tenantDir, entity, baseFileName);
+}
