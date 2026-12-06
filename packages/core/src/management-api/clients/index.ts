@@ -58,11 +58,17 @@ function stripExportFields<T extends Record<string, unknown>>(client: T): T {
 
 // Every method below takes a trailing, optional `scopes` - the calling token's own granted
 // scopes. Pass it to have the matching builder fail fast, client-side, when it's missing what
-// this specific operation needs; omit it (the default) to skip the check entirely, e.g. when the
-// caller doesn't track scopes at all. See ../requireScopes.ts and ./scopes.ts.
-export function createClientsNamespace(client: ManagementApiClient) {
+// this specific operation needs; omit it to skip the check entirely, e.g. when the caller doesn't
+// track scopes at all. See ../requireScopes.ts and ./scopes.ts. `defaultScopes` is what a caller
+// gets when it omits the per-call `scopes` argument - set by the composition root (../index.ts)
+// from the same token this whole client was built with, so every call is actually checked against
+// this token's real scopes unless a caller deliberately overrides it per call.
+export function createClientsNamespace(
+  client: ManagementApiClient,
+  defaultScopes?: string[]
+) {
   return {
-    get: async (id: string, params?: GetClientParams, scopes?: string[]) =>
+    get: async (id: string, params?: GetClientParams, scopes = defaultScopes) =>
       stripExportFields(
         await client.request<Client>(buildGetClientRequest(id, params, scopes))
       ),
@@ -70,7 +76,10 @@ export function createClientsNamespace(client: ManagementApiClient) {
     // the dashboard unless renamed) - it's not a normal application a demo would deploy or push
     // changes to, and ported from auth0-deploy-cli's own getType(), which always passed
     // is_global: false. An explicit is_global in params overrides this.
-    list: async (params?: ListAllClientsParams, scopes?: string[]): Promise<Client[]> => {
+    list: async (
+      params?: ListAllClientsParams,
+      scopes = defaultScopes
+    ): Promise<Client[]> => {
       const clients = await paginateAll<Client>(
         (pageParams) =>
           client.request<Client[]>(
@@ -89,18 +98,18 @@ export function createClientsNamespace(client: ManagementApiClient) {
     // .catch()-style caller instead of only a try/await one.
     create: async (
       params: CreateClientParams | RegisterCimdClientParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ) =>
       stripExportFields(
         await client.request<Client | Management.RegisterCimdClientResponseContent>(
           buildCreateClientRequest(params, scopes)
         )
       ),
-    update: async (id: string, params: UpdateClientParams, scopes?: string[]) =>
+    update: async (id: string, params: UpdateClientParams, scopes = defaultScopes) =>
       stripExportFields(
         await client.request<Client>(buildUpdateClientRequest(id, params, scopes))
       ),
-    delete: async (id: string, scopes?: string[]) =>
+    delete: async (id: string, scopes = defaultScopes) =>
       client.request<void>(buildDeleteClientRequest(id, scopes)),
   };
 }

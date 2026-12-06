@@ -150,4 +150,30 @@ describe("createClientsNamespace", () => {
       ).resolves.toBeDefined();
     });
   });
+
+  describe("defaultScopes", () => {
+    it("checks a call against defaultScopes when the per-call scopes argument is omitted", async () => {
+      const clients = createClientsNamespace({ request: vi.fn() }, []);
+
+      await expect(clients.delete("abc123")).rejects.toThrow(
+        "Missing required scope: delete:clients"
+      );
+    });
+
+    it("lets an explicit per-call scopes argument override defaultScopes", async () => {
+      const request = vi.fn().mockResolvedValue(undefined);
+      const clients = createClientsNamespace({ request }, []);
+
+      await expect(
+        clients.delete("abc123", ["delete:clients"])
+      ).resolves.toBeUndefined();
+    });
+
+    it("succeeds when defaultScopes already covers what's needed", async () => {
+      const request = vi.fn().mockResolvedValue(undefined);
+      const clients = createClientsNamespace({ request }, ["delete:clients"]);
+
+      await expect(clients.delete("abc123")).resolves.toBeUndefined();
+    });
+  });
 });

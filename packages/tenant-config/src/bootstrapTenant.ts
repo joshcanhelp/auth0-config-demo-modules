@@ -93,14 +93,21 @@ export function assertDeleteAccess(
   );
 }
 
-// Whether a token's own granted scopes include anything beyond read-only - decoded straight from
-// the JWT's `scope` claim, so this gives the identical answer whether the token just came from a
-// fresh fetch or from bootstrapTenant's on-disk cache; nothing about the check depends on which.
-// Ported from the legacy deploy path's hasNonReadScope (src/utils/deploy-cli/push-deploy.ts).
-function hasWriteScope(token: string): boolean {
+// A token's own granted scopes, decoded straight from its `scope` claim - gives the identical
+// answer whether the token just came from a fresh fetch or from bootstrapTenant's on-disk cache;
+// nothing about this depends on which. Exported (not just used by hasWriteScope below) since
+// bootstrapTenant also passes this same list into createManagementApiClient's `scopes`, so every
+// entity call it makes is checked against this token's real scopes instead of skipping the check
+// entirely - see createManagementApiClient's own comment on why that matters.
+export function decodeTokenScopes(token: string): string[] {
   const { scope } = decodeJwtPayload(token) as { scope?: string };
-  const scopes = scope ? scope.split(" ") : [];
-  return scopes.some((s) => !s.startsWith("read:"));
+  return scope ? scope.split(" ") : [];
+}
+
+// Whether a token's own granted scopes include anything beyond read-only. Ported from the legacy
+// deploy path's hasNonReadScope (src/utils/deploy-cli/push-deploy.ts).
+function hasWriteScope(token: string): boolean {
+  return decodeTokenScopes(token).some((s) => !s.startsWith("read:"));
 }
 
 // Separated from bootstrapTenant so the check itself is testable without driving a real token
@@ -208,7 +215,7 @@ export async function bootstrapTenant(
     assertTokenHasWriteScope(tenantName, token, "DELETE");
   }
 
-  const api = createManagementApiClient({ domain, token });
+  const api = createManagementApiClient({ domain, token, scopes: decodeTokenScopes(token) });
 
   return { tenantName, tenantDir, api };
 }

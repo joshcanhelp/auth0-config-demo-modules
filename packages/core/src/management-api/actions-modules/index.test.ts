@@ -114,4 +114,31 @@ describe("createActionModulesNamespace", () => {
       ).resolves.toBeDefined();
     });
   });
+
+  describe("defaultScopes", () => {
+    it("checks a call against defaultScopes when the per-call scopes argument is omitted", async () => {
+      const actionModules = createActionModulesNamespace({ request: vi.fn() }, []);
+
+      await expect(actionModules.delete("mod-abc123")).rejects.toThrow(
+        "Missing required scope: delete:actions"
+      );
+    });
+
+    it("lets an explicit per-call scopes argument override defaultScopes", async () => {
+      const actionModules = createActionModulesNamespace({ request: vi.fn() }, []);
+
+      await expect(
+        actionModules.delete("mod-abc123", ["delete:actions"])
+      ).resolves.toBeUndefined();
+    });
+
+    it("succeeds when defaultScopes already covers what's needed", async () => {
+      const actionModules = createActionModulesNamespace(
+        { request: vi.fn() },
+        ["delete:actions"]
+      );
+
+      await expect(actionModules.delete("mod-abc123")).resolves.toBeUndefined();
+    });
+  });
 });

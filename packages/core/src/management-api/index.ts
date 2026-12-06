@@ -18,10 +18,14 @@ export type {
 export function createManagementApiClient(options: ManagementApiClientOptions) {
   const core: ManagementApiClient = createCoreClient(options);
 
+  // options.scopes becomes every entity method's default `scopes` argument - the one place a
+  // caller that doesn't track scopes per call (today, every command built on
+  // packages/tenant-config) still gets real client-side enforcement, for free, as long as
+  // whoever builds this client passes its token's actual scopes in.
   return {
     ...core,
-    clients: createClientsNamespace(core),
-    actionModules: createActionModulesNamespace(core),
-    actions: createActionsNamespace(core),
+    clients: createClientsNamespace(core, options.scopes),
+    actionModules: createActionModulesNamespace(core, options.scopes),
+    actions: createActionsNamespace(core, options.scopes),
   };
 }

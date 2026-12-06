@@ -23,6 +23,11 @@ export interface ManagementApiClient {
 export interface ManagementApiClientOptions {
   domain: string;
   token: string;
+  // The calling token's own granted scopes, if known - unused by this bare client itself (it's
+  // the composition root in index.ts that actually forwards this into each entity namespace as
+  // their default `scopes`), but carried here since this is the one options object a caller
+  // already builds to get a client at all.
+  scopes?: string[];
 }
 
 // Carries the HTTP status so a caller can react to a specific one (a 404 meaning "this local

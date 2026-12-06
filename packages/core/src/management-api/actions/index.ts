@@ -50,16 +50,19 @@ function stripExportFields(action: Record<string, unknown>): Record<string, unkn
 }
 
 // Every method below takes a trailing, optional `scopes` - see clients/index.ts for the pattern
-// and ../requireScopes.ts for the mechanism.
-export function createActionsNamespace(client: ManagementApiClient) {
+// (including what `defaultScopes` is for) and ../requireScopes.ts for the mechanism.
+export function createActionsNamespace(
+  client: ManagementApiClient,
+  defaultScopes?: string[]
+) {
   return {
-    get: async (id: string, scopes?: string[]): Promise<Record<string, unknown>> =>
+    get: async (id: string, scopes = defaultScopes): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(buildGetActionRequest(id, scopes))
       ),
     list: async (
       params?: ListAllActionsParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>[]> => {
       const actions = await paginateAll<Record<string, unknown>>(
         async (pageParams) => {
@@ -74,7 +77,7 @@ export function createActionsNamespace(client: ManagementApiClient) {
     },
     create: async (
       params: CreateActionParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(
@@ -84,20 +87,20 @@ export function createActionsNamespace(client: ManagementApiClient) {
     update: async (
       id: string,
       params: UpdateActionParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(
           buildUpdateActionRequest(id, params, scopes)
         )
       ),
-    delete: async (id: string, params?: DeleteActionParams, scopes?: string[]) =>
+    delete: async (id: string, params?: DeleteActionParams, scopes = defaultScopes) =>
       client.request<void>(buildDeleteActionRequest(id, params, scopes)),
     // Deploys the action's current draft as a new immutable version - a distinct operation from
     // create/update, with no field-stripping of its own (its response is a deploy receipt, not
     // the action record that gets written to local config). See deploy-action.ts for why this
     // exists as its own call.
-    deploy: async (id: string, scopes?: string[]) =>
+    deploy: async (id: string, scopes = defaultScopes) =>
       client.request<Management.DeployActionResponseContent>(
         buildDeployActionRequest(id, scopes)
       ),

@@ -130,4 +130,28 @@ describe("createActionsNamespace", () => {
       await expect(actions.get("action-abc123", ["read:actions"])).resolves.toBeDefined();
     });
   });
+
+  describe("defaultScopes", () => {
+    it("checks a call against defaultScopes when the per-call scopes argument is omitted", async () => {
+      const actions = createActionsNamespace({ request: vi.fn() }, []);
+
+      await expect(actions.delete("action-abc123")).rejects.toThrow(
+        "Missing required scope: delete:actions"
+      );
+    });
+
+    it("lets an explicit per-call scopes argument override defaultScopes", async () => {
+      const actions = createActionsNamespace({ request: vi.fn() }, []);
+
+      await expect(
+        actions.delete("action-abc123", undefined, ["delete:actions"])
+      ).resolves.toBeUndefined();
+    });
+
+    it("succeeds when defaultScopes already covers what's needed", async () => {
+      const actions = createActionsNamespace({ request: vi.fn() }, ["delete:actions"]);
+
+      await expect(actions.delete("action-abc123")).resolves.toBeUndefined();
+    });
+  });
 });

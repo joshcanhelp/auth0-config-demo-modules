@@ -4,6 +4,7 @@ import {
   assertDeleteAccess,
   assertTokenHasWriteScope,
   assertWriteAccess,
+  decodeTokenScopes,
   pickTenantName,
 } from "./bootstrapTenant.js";
 
@@ -76,6 +77,18 @@ describe("assertDeleteAccess", () => {
     expect(() => assertDeleteAccess("my-tenant", undefined)).toThrow(
       /missing or has an invalid "tenant_type"/
     );
+  });
+});
+
+describe("decodeTokenScopes", () => {
+  it("splits the token's scope claim into an array", () => {
+    const token = tokenWithScope("read:clients update:clients");
+    expect(decodeTokenScopes(token)).toEqual(["read:clients", "update:clients"]);
+  });
+
+  it("returns an empty array when the token has no scope claim", () => {
+    const token = tokenWithScope("");
+    expect(decodeTokenScopes(token)).toEqual([]);
   });
 });
 

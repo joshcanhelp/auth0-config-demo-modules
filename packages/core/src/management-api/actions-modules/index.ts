@@ -57,10 +57,13 @@ function stripExportFields(
 }
 
 // Every method below takes a trailing, optional `scopes` - see clients/index.ts for the pattern
-// and ../requireScopes.ts for the mechanism.
-export function createActionModulesNamespace(client: ManagementApiClient) {
+// (including what `defaultScopes` is for) and ../requireScopes.ts for the mechanism.
+export function createActionModulesNamespace(
+  client: ManagementApiClient,
+  defaultScopes?: string[]
+) {
   return {
-    get: async (id: string, scopes?: string[]): Promise<Record<string, unknown>> =>
+    get: async (id: string, scopes = defaultScopes): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(
           buildGetActionModuleRequest(id, scopes)
@@ -68,7 +71,7 @@ export function createActionModulesNamespace(client: ManagementApiClient) {
       ),
     list: async (
       params?: ListAllActionModulesParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>[]> => {
       const modules = await paginateAll<Record<string, unknown>>(
         async (pageParams) => {
@@ -83,7 +86,7 @@ export function createActionModulesNamespace(client: ManagementApiClient) {
     },
     create: async (
       params: CreateActionModuleParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(
@@ -93,20 +96,20 @@ export function createActionModulesNamespace(client: ManagementApiClient) {
     update: async (
       id: string,
       params: UpdateActionModuleParams,
-      scopes?: string[]
+      scopes = defaultScopes
     ): Promise<Record<string, unknown>> =>
       stripExportFields(
         await client.request<Record<string, unknown>>(
           buildUpdateActionModuleRequest(id, params, scopes)
         )
       ),
-    delete: async (id: string, scopes?: string[]) =>
+    delete: async (id: string, scopes = defaultScopes) =>
       client.request<void>(buildDeleteActionModuleRequest(id, scopes)),
     // Publishes the module's current draft as a new immutable version - a distinct operation from
     // create/update, with no field-stripping of its own (its response is a version receipt, not
     // the module record that gets written to local config). See
     // publish-action-module-version.ts for why this exists as its own call.
-    publishVersion: async (id: string, scopes?: string[]) =>
+    publishVersion: async (id: string, scopes = defaultScopes) =>
       client.request<Management.CreateActionModuleVersionResponseContent>(
         buildPublishActionModuleVersionRequest(id, scopes)
       ),
