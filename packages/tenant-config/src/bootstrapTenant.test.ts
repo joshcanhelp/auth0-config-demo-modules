@@ -1,12 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExistingTenant } from "auth0-config-demo-modules/packages/core/src/index.js";
 import {
   assertDeleteAccess,
   assertTokenHasWriteScope,
   assertWriteAccess,
   decodeTokenScopes,
+  fetchTokenWithScopeRetry,
   pickTenantName,
 } from "./bootstrapTenant.js";
+
+function fakeCache() {
+  return { read: vi.fn(), write: vi.fn(), clear: vi.fn() };
+}
 
 const tenants: ExistingTenant[] = [
   { name: "acme", env: {} },
@@ -89,6 +94,59 @@ describe("decodeTokenScopes", () => {
   it("returns an empty array when the token has no scope claim", () => {
     const token = tokenWithScope("");
     expect(decodeTokenScopes(token)).toEqual([]);
+  });
+});
+
+describe("fetchTokenWithScopeRetry", () => {
+  it("returns the first token as-is when needsWriteScope is false", async () => {
+    const cache = fakeCache();
+    const firstToken = tokenWithScope("read:clients");
+    const fetchToken = vi.fn().mockResolvedValue(firstToken);
+
+    const token = await fetchTokenWithScopeRetry(fetchToken, cache, false);
+
+    expect(token).toBe(firstToken);
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    expect(cache.clear).not.toHaveBeenCalled();
+  });
+
+  it("returns the first token without retrying when it already has a write scope", async () => {
+    const cache = fakeCache();
+    const firstToken = tokenWithScope("read:clients update:clients");
+    const fetchToken = vi.fn().mockResolvedValue(firstToken);
+
+    const token = await fetchTokenWithScopeRetry(fetchToken, cache, true);
+
+    expect(token).toBe(firstToken);
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    expect(cache.clear).not.toHaveBeenCalled();
+  });
+
+  it("clears the cache and fetches once more when the first token lacks a write scope", async () => {
+    const cache = fakeCache();
+    const secondToken = tokenWithScope("read:clients delete:clients");
+    const fetchToken = vi
+      .fn()
+      .mockResolvedValueOnce(tokenWithScope("read:clients"))
+      .mockResolvedValueOnce(secondToken);
+
+    const token = await fetchTokenWithScopeRetry(fetchToken, cache, true);
+
+    expect(cache.clear).toHaveBeenCalledTimes(1);
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+    expect(token).toBe(secondToken);
+  });
+
+  it("gives up after one retry, returning the still-insufficient token rather than looping", async () => {
+    const cache = fakeCache();
+    const staleToken = tokenWithScope("read:clients");
+    const fetchToken = vi.fn().mockResolvedValue(staleToken);
+
+    const token = await fetchTokenWithScopeRetry(fetchToken, cache, true);
+
+    expect(cache.clear).toHaveBeenCalledTimes(1);
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+    expect(token).toBe(staleToken);
   });
 });
 
