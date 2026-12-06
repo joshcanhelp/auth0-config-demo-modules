@@ -29,8 +29,8 @@ index.ts                composition root - the only file that knows about every 
 
 1. **`api-client.ts`** - `createManagementApiClient({ domain, token })` returns
    `{ request<T>(descriptor) }`. Holds `domain`/`token` so nothing above it passes them per call.
-   Deliberately minimal: base URL + auth header + query serialization + JSON parse/error handling.
-   No retry, no rate limiting (not started yet - see "Not started" below). Never add
+   Deliberately minimal: base URL + auth header + query serialization + JSON parse/error handling,
+   plus 429 retry-with-backoff (`retry.ts` - see "Rate limit handling" below). Never add
    entity-specific logic here.
 
 2. **An entity directory** (e.g. `clients/`) - one file per Management API endpoint, named after
@@ -182,14 +182,25 @@ function (what a pulled record's local filename is based on, e.g. a client's `.n
 is exactly "every entry in this registry" - nothing else to wire up for a new entity to become
 pullable once its `management-api` module exists.
 
-## Not started yet (named, not designed - don't assume any of this exists)
+## Rate limit handling (built 2026-12-06)
 
-- **Rate limit handling** - `auth0-deploy-cli`'s reference implementation (exponential backoff on
-  429, `Retry-After` support, a concurrency pool capped at 80% of Auth0's documented limit) was
-  flagged as the one part of that repo worth porting. Not done. Whether it lives inside
-  `api-client.ts`'s `request()` or as a separate composable wrapper (mirroring how `paginateAll`
-  ended up separate) hasn't been decided - the pagination precedent suggests separate, but confirm
-  rather than assume.
+`retry.ts`'s `retryOn429` wraps every `api-client.ts` request - a 429 is retried with exponential
+backoff + jitter, up to `maxRetries` (default 3, overridable via `ManagementApiClientOptions`).
+Previously this was named as "the one part of `auth0-deploy-cli` worth porting" but undesigned;
+rather than guessing at deploy-cli's own implementation, the actual port source turned out to be
+the official `auth0` npm package's own `retry()` (`node_modules/auth0/dist/cjs/lib/retry.js`) -
+deploy-cli's `ManagementClient` gets 429-retry for free from that SDK (via its `maxRetries`
+constructor option), it's not deploy-cli's own code. That SDK's real behavior is pure exponential
+backoff with jitter (500ms base, doubling, capped at 10s), blind to the `X-RateLimit-*` response
+headers - no `Retry-After` support, despite that being an earlier guess in this file. No
+concurrency-pool/frequency-cap was added (deploy-cli's own `client.ts` throttle, separate from the
+SDK's retry) - nothing in `packages/tenant-config` issues concurrent requests today (every push/pull
+loop is sequential), so there's nothing yet for a proactive cap to protect against; revisit if that
+changes. Lives inside `request()` itself (not a separate composable wrapper like `paginateAll`) -
+unlike pagination, a 429 can hit any call (get/list/create/update/delete alike), so baking it into
+the one shared executor means every existing and future call site gets it for free, with nothing
+to additionally wire in.
+
 - **Token caching** - this repo has a working reference elsewhere (`clientCredentials.ts`'s
   `getClientCredentialsToken` takes an optional `cache`; `src/scripts/utils/fileCache.ts` is the
   existing file-backed cache used by the old `export.ts`). Whether a new entity's call sites should

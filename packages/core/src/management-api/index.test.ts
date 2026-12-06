@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createManagementApiClient } from "./index.js";
+import { ManagementApiError } from "./api-client.js";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 function makeResponse(body: unknown, status = 200) {
-  return { ok: true, status, json: () => Promise.resolve(body) };
+  return { ok: status < 400, status, json: () => Promise.resolve(body) };
 }
 
 describe("createManagementApiClient", () => {
@@ -53,5 +54,52 @@ describe("createManagementApiClient", () => {
 
     await expect(api.clients.delete("abc123")).resolves.toBeUndefined();
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  // Confirms request() actually retries a 429 end-to-end (real fetch + real response parsing),
+  // not just that retryOn429's own unit tests pass in isolation - see retry.test.ts for the
+  // backoff curve/retry-count logic itself.
+  describe("429 retry", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("retries a 429 and succeeds once the API stops rate-limiting", async () => {
+      mockFetch
+        .mockResolvedValueOnce(makeResponse({ message: "Too Many Requests" }, 429))
+        .mockResolvedValueOnce(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      const promise = api.clients.delete("abc123");
+      await vi.runAllTimersAsync();
+
+      await expect(promise).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives up after maxRetries 429s and throws ManagementApiError", async () => {
+      mockFetch.mockResolvedValue(makeResponse({ message: "Too Many Requests" }, 429));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+        maxRetries: 1,
+      });
+
+      const promise = api.clients.delete("abc123");
+      promise.catch(() => {}); // prevent an unhandled-rejection warning while timers advance
+      await vi.runAllTimersAsync();
+
+      await expect(promise).rejects.toThrow(ManagementApiError);
+      expect(mockFetch).toHaveBeenCalledTimes(2); // the initial attempt + 1 retry
+    });
   });
 });

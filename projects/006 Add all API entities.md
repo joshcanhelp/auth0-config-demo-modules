@@ -190,6 +190,29 @@ Wired into **both** delete paths in `delete.ts` via a shared `reportModuleDeleti
   deploy-cli behaviors (auto-publish, version reconciliation) ported with the user's own UX design
   rather than deploy-cli's.
 
+## Rate limit handling (added 2026-12-06, same session - prep for an integration test script)
+
+Not an Action Modules item, but built in this same session as groundwork for an integration shell
+script the user wants next (exercising push/pull/delete against a real tenant, which is where rate
+limits would actually bite). Full design rationale lives in
+`packages/core/src/management-api/AGENTS.md`'s "Rate limit handling" section, not duplicated here -
+short version: `retry.ts`'s `retryOn429` wraps every call in `api-client.ts`'s `request()` with
+exponential backoff + jitter (mirrors the official `auth0` SDK's own real `retry()` implementation,
+read directly from `node_modules/auth0/dist/cjs/lib/retry.js` rather than guessed from docs - no
+`Retry-After` header support, since the SDK doesn't use it either). No concurrency/frequency cap was
+added - nothing in `packages/tenant-config` issues concurrent requests today, so there's nothing yet
+to protect against; the integration script itself is the thing that will need to pace its own calls
+(sequential + explicit delays), not rely on a client-side throttle that doesn't exist.
+
+**Explicitly paused here per the user's request** - the integration script itself (covering
+push/pull/delete permutations) is the next piece, not yet started. Per the user, for that script:
+the test tenant is now `DELETE`-type and doesn't need extra caution; it's fine to write real files
+into the tenant's own directory temporarily; checks should be shallow (the call succeeded, the
+resulting file has an identifier) rather than deep field validation; and scope is entities with an
+id that can be created and deleted (today: `clients`, `actions`, `action-modules` - i.e. everything
+already in `entityRegistry.ts`, generically, not a hand-picked subset) - explicitly not things like
+partials or email templates (singleton/non-creatable shapes, not in `entityRegistry.ts` anyway).
+
 ## Code style notes for this package (from `AGENTS.md`, `packages/core/src/management-api/AGENTS.md`)
 
 - Entity-specific logic that spans multiple records/entities (diffing, reconciliation,

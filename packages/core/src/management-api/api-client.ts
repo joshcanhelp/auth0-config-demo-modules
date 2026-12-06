@@ -3,6 +3,13 @@
 // (base URL, auth header, query serialization, response/error parsing). It knows nothing about
 // what any particular endpoint means or any Auth0-specific rules - that's the entity modules'
 // job (see clients/), which build descriptors for this client to execute.
+//
+// Every call is retried on a 429 (see retry.ts) before parseResponse ever sees it, so every entity
+// namespace's get/list/create/update/delete gets rate-limit resilience for free - nothing above
+// this layer needs to know it happens.
+
+import chalk from "chalk";
+import { DEFAULT_MAX_RETRIES, retryOn429 } from "./retry.js";
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -28,6 +35,9 @@ export interface ManagementApiClientOptions {
   // their default `scopes`), but carried here since this is the one options object a caller
   // already builds to get a client at all.
   scopes?: string[];
+  // How many times a 429 is retried before giving up - see retry.ts. Rarely worth overriding;
+  // exposed mainly so a test (or a script issuing an unusually large burst of calls) can tune it.
+  maxRetries?: number;
 }
 
 // Carries the HTTP status so a caller can react to a specific one (a 404 meaning "this local
@@ -67,20 +77,34 @@ async function parseResponse<T>(response: Response, path: string): Promise<T> {
 export function createManagementApiClient(
   options: ManagementApiClientOptions
 ): ManagementApiClient {
-  const { domain, token } = options;
+  const { domain, token, maxRetries = DEFAULT_MAX_RETRIES } = options;
 
   return {
-    async request<T>({ method, path, query, body }: RequestDescriptor): Promise<T> {
-      const response = await fetch(buildUrl(domain, path, query), {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
+    request<T>({ method, path, query, body }: RequestDescriptor): Promise<T> {
+      return retryOn429(
+        async () => {
+          const response = await fetch(buildUrl(domain, path, query), {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+            },
+            ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          });
 
-      return parseResponse<T>(response, path);
+          return parseResponse<T>(response, path);
+        },
+        {
+          maxRetries,
+          onRetry: (attempt, delayMs) =>
+            console.log(
+              chalk.yellow(
+                `Rate limited (429) on ${method} ${path} - retrying in ${delayMs}ms ` +
+                  `(attempt ${attempt}/${maxRetries})`
+              )
+            ),
+        }
+      );
     },
   };
 }
