@@ -12,6 +12,15 @@ import {
 } from "./localEntityFiles.js";
 import { restoreSecretsValues } from "./secretsMerge.js";
 
+// A single-file push/import's result - `published` is entity.publishAfterWrite's own raw response
+// (e.g. action-modules' publishVersion receipt), surfaced so a caller can react to it (see
+// reconcileModuleVersion.ts) without pushEntity.ts itself needing to know what any entity's
+// publish response looks like.
+export interface WriteResult {
+  filePath: string;
+  published?: Record<string, unknown>;
+}
+
 function requireIdentifier(
   entity: EntityDefinition,
   baseFileName: string,
@@ -37,7 +46,7 @@ export async function pushSingleFile(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
-): Promise<string> {
+): Promise<WriteResult> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
   const id = requireIdentifier(entity, baseFileName, record);
   const env = await readAllTenantEnvValues(tenantDir);
@@ -47,13 +56,17 @@ export async function pushSingleFile(
     `${entity.name}/${baseFileName}`
   );
   const updated = await entity.update(api, id, resolved);
-  const withSecrets = entity.hasSecrets ? restoreSecretsValues(resolved, updated) : updated;
-  return writeEntityRecord(
+  const published = await entity.publishAfterWrite?.(api, id, resolved);
+  const withSecrets = entity.hasSecrets
+    ? restoreSecretsValues(resolved, updated)
+    : updated;
+  const filePath = await writeEntityRecord(
     tenantDir,
     entity,
     remaskPlaceholders(withSecrets, values),
     baseFileName
   );
+  return { filePath, published };
 }
 
 // Updates every local file for this entity that already has an identifierField - a new (not yet
@@ -67,11 +80,17 @@ export async function pushEntity(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition
-): Promise<{ pushed: string[]; newFiles: string[]; staleFiles: string[] }> {
+): Promise<{
+  pushed: string[];
+  newFiles: string[];
+  staleFiles: string[];
+  published: { baseFileName: string; response: Record<string, unknown> }[];
+}> {
   const baseFileNames = await localFileNames(tenantDir, entity);
   const pushed: string[] = [];
   const newFiles: string[] = [];
   const staleFiles: string[] = [];
+  const published: { baseFileName: string; response: Record<string, unknown> }[] = [];
 
   for (const baseFileName of baseFileNames) {
     const record = await readEntityRecord(tenantDir, entity, baseFileName);
@@ -80,7 +99,9 @@ export async function pushEntity(
       continue;
     }
     try {
-      pushed.push(await pushSingleFile(api, tenantDir, entity, baseFileName));
+      const result = await pushSingleFile(api, tenantDir, entity, baseFileName);
+      pushed.push(result.filePath);
+      if (result.published) published.push({ baseFileName, response: result.published });
     } catch (err) {
       if (err instanceof ManagementApiError && err.status === 404) {
         staleFiles.push(baseFileName);
@@ -90,7 +111,7 @@ export async function pushEntity(
     }
   }
 
-  return { pushed, newFiles, staleFiles };
+  return { pushed, newFiles, staleFiles, published };
 }
 
 // Which local files for this entity don't have an identifierField yet - what `import` offers to
@@ -119,7 +140,7 @@ export async function importSingleFile(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
-): Promise<string> {
+): Promise<WriteResult> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
   assert(
     typeof record[entity.identifierField] !== "string",
@@ -138,12 +159,15 @@ export async function importSingleFile(
     : created;
 
   if (!entity.afterCreate) {
-    return writeEntityRecord(
+    const id = withCreatedSecrets[entity.identifierField] as string;
+    const published = await entity.publishAfterWrite?.(api, id, resolved);
+    const filePath = await writeEntityRecord(
       tenantDir,
       entity,
       remaskPlaceholders(withCreatedSecrets, values),
       baseFileName
     );
+    return { filePath, published };
   }
 
   const withExtras = entity.afterCreate(withCreatedSecrets);
@@ -152,12 +176,14 @@ export async function importSingleFile(
   const withDeployedSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, deployed)
     : deployed;
-  return writeEntityRecord(
+  const published = await entity.publishAfterWrite?.(api, id, resolved);
+  const filePath = await writeEntityRecord(
     tenantDir,
     entity,
     remaskPlaceholders(withDeployedSecrets, values),
     baseFileName
   );
+  return { filePath, published };
 }
 
 // Imports every new local file for this entity, one at a time (not in parallel) - each creation
@@ -168,11 +194,17 @@ export async function importAllNewFiles(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition
-): Promise<string[]> {
+): Promise<{
+  created: string[];
+  published: { baseFileName: string; response: Record<string, unknown> }[];
+}> {
   const newFiles = await findNewLocalFiles(tenantDir, entity);
   const created: string[] = [];
+  const published: { baseFileName: string; response: Record<string, unknown> }[] = [];
   for (const baseFileName of newFiles) {
-    created.push(await importSingleFile(api, tenantDir, entity, baseFileName));
+    const result = await importSingleFile(api, tenantDir, entity, baseFileName);
+    created.push(result.filePath);
+    if (result.published) published.push({ baseFileName, response: result.published });
   }
-  return created;
+  return { created, published };
 }

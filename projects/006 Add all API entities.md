@@ -36,6 +36,7 @@ before acting on anything below.
 
 Already complete, generically, for every entity in `entityRegistry.ts` (no action-modules-specific
 code needed):
+
 - `packages/core/src/management-api/actions-modules/` - full CRUD + `publishVersion()`, field
   stripping on read and write, scope checks, tests. See that directory's own `README.md` for
   entity-specific quirks (draft vs. published version split, no live secret, list's envelope shape,
@@ -50,6 +51,7 @@ code needed):
   against).
 
 Not yet done:
+
 1. **`generate` command has no Action Module support** - `commands/generate.ts` only branches on
    Action/Solution/Client/Grant/Token Exchange/Log Stream; no
    `generate/entity-handlers/actionModules.ts`. Checked the templates repo
@@ -63,7 +65,7 @@ Not yet done:
    deploy-cli port question, just a follow-up nobody's done yet. Applies equally to `actions`, not
    specific to this entity.
 3. **No publish-after-push / version-reconciliation orchestration** - this is the real gap, and it's
-   explicitly named but *not designed* in
+   explicitly named but _not designed_ in
    `packages/core/src/management-api/AGENTS.md` ("Not started yet") and in
    `packages/core/src/management-api/actions-modules/README.md` ("Known gap, not yet designed").
    `auth0-deploy-cli`'s `src/tools/auth0/handlers/actionModules.ts` does two things the new package
@@ -89,16 +91,104 @@ Not yet done:
      `packages/tenant-config` once an `actions` entity exists there "to reconcile" - it now does,
      but the reconciliation itself isn't built.
 
-## Open decisions (asked the user 2026-12-06, see thread for answers once given)
+## Decisions made and built (2026-12-06)
 
-- Whether `generate` support for Action Modules is in scope now given no templates exist yet for it.
-- Whether to port deploy-cli's "publish on `all_changes_published: true`" (and the equivalent
-  "deploy on `deployed: true`" for `actions`) behavior into `pushEntity.ts`/`entityRegistry.ts`, and
-  if so, as what shape (a new optional hook on `EntityDefinition`, analogous to `afterCreate`).
-- Whether to build the action→module version-reconciliation step now (more involved - spans two
-  entities, needs the module publish response's new version number) or keep it parked.
-- Whether to fix `validateChangedRecord.ts`'s stale single-entity coverage (wire in
-  `actions`/`action-modules`) as a quick fix alongside this work.
+All four open items from the first review pass were resolved and implemented in this same
+session. Build/test/lint all green after each step; unrelated whole-repo `npm run format` drift was
+reverted each time (see `[[feedback_prettier_scoped_format]]` memory - format only the files you
+actually touched in this repo, not the whole tree).
+
+1. **`generate` support for Action Modules: deferred.** User will add Action Module template
+   folders to `../auth0-templates/templates` first; `generate` support comes in a later session once
+   those exist. Not built.
+2. **`validateChangedRecord.ts`'s stale single-entity coverage: fixed.** `actions` and
+   `action-modules` added to `SINGLE_RECORD_VALIDATORS` alongside `clients`. `validateActions` needs
+   a `UserSchemaDef | null` third arg that `validateClients`/`validateActionModules` don't, so
+   `validateChangedRecord`'s own signature grew an optional `userSchema` param (default `null`) and
+   `watch.ts` now loads it once via `loadTenantUserSchema(process.cwd())` (mirroring
+   `runValidate.ts`) and passes it through. No new tests added - matches the existing (untested)
+   `clients` dispatch entry; this is pure forwarding, no added conditions.
+3. **Publish-after-write hook: built.** `EntityDefinition` gained an optional
+   `publishAfterWrite?(api, id, record): Promise<Record<string, unknown> | undefined>` - called by
+   `pushEntity.ts`'s `pushSingleFile`/`importSingleFile` right after `create`/`update` succeeds, with
+   the _local_ resolved record (the file's own declared intent), not the API's response. Wired for:
+   - `action-modules`: `all_changes_published === true` → `api.actionModules.publishVersion(id)`.
+   - `actions`: `deployed === true` → `api.actions.deploy(id)`.
+     Neither changes what gets written to disk (publishing/deploying doesn't alter the record itself)
+   - the hook is a pure side effect. Tests in `entityRegistry.test.ts` (the gate logic for both
+     entries) and `pushEntity.test.ts` (that the hook is actually invoked, with the right id/record,
+     from both the plain and `afterCreate` branches of `importSingleFile`).
+   - **Not built**: deploy-cli's `enrichActionWithModuleIds` (resolving `module_id`/`module_version_id`
+     before every diff/push, so an action's `modules[]` can be hand-written with just
+     `module_name`/`module_version_number`) - out of scope for this pass, only came up as a side note.
+     If `actions` push ever needs to accept bare `module_name`/`module_version_number` without the
+     id fields already present, this is the missing piece.
+4. **Module-version reconciliation: built**, per the user's own design (confirmed 2026-12-06):
+   - New file `packages/tenant-config/src/reconcileModuleVersion.ts` -
+     `reconcileActionModuleVersion(api, tenantDir, prompts, moduleName, { versionNumber, versionId }, { skipConfirm })`
+     scans every local `actions/*/metadata.json` for a `modules[]` entry whose `module_name` matches
+     and whose `module_version_number` is stale, asks **one** confirmation covering every affected
+     action (not one per action), and on "yes" bumps `module_version_number`/`module_version_id`,
+     writes the local file, pushes it (`pushSingleFile`), then **unconditionally** calls
+     `api.actions.deploy(id)` - independent of that action's own `deployed` flag, since the point is
+     making the new module version live. `reconcileAfterModulePublish` is the thin wrapper that
+     pulls `version_number`/`id` out of `publishAfterWrite`'s raw response.
+   - `pushEntity.ts`'s `pushSingleFile`/`importSingleFile` now return `{ filePath, published? }`
+     instead of a bare file path string (breaking change to their signatures, all call sites
+     updated); `pushEntity`/`importAllNewFiles` similarly gained a `published: { baseFileName,
+response }[]` field alongside their existing return shape.
+   - **Wired into `watch.ts`**: `deployOne` always prompts on an action-modules publish, regardless
+     of `--auto-deploy` (confirmed with the user: bumping+redeploying an Action is more consequential
+     than a routine file change, so it isn't swept into "automatic" the way routine deploys are).
+   - **Wired into `push.ts`**: every push/import path (`--file`, `--entity`, `--all`, `--import`, and
+     the bare interactive fallback) now reports module publishes through a shared
+     `reportModulePublishes` helper. push had _no_ confirmation prompts or unattended flag before
+     this - added `--yes` (new flag, matching `delete.ts`'s existing `--yes` naming/semantics) to
+     skip the reconciliation confirmation for scripted/unattended pushes.
+   - Tests in `reconcileModuleVersion.test.ts` cover: no match → no prompt; already-current version →
+     no prompt; multiple stale actions → exactly one prompt, both bumped+deployed; declined → no
+     writes; `skipConfirm: true` → no prompt, proceeds; and `reconcileAfterModulePublish`'s
+     extraction/validation of the raw publish response.
+   - Docs updated to match: `actions-modules/README.md`'s "Known gap, not yet designed" section
+     and the matching bullet in `management-api/AGENTS.md` (both previously said this was parked).
+
+## Module-deletion reconciliation (added 2026-12-06, same session)
+
+Follow-up request: deleting an action module should behave "somewhat the same as when I update
+it" - show referencing actions, prompt once to remove the reference from all of them or leave them
+alone. Built as `reconcileActionModuleDeletion` in `reconcileModuleVersion.ts` (same file - it's the
+same "action references a module" domain, just a different trigger), sharing a new
+`findReferencingActions` helper with `reconcileActionModuleVersion` (both used to duplicate that
+scan loop). Same UX shape as the version case: one confirmation covering every affected local
+Action, "yes" removes the module's entry entirely from each one's `modules[]`, writes, pushes, and
+redeploys unconditionally (same reasoning: a deployed Action still referencing a now-deleted module
+is broken regardless of its own `deployed` flag). This exact "push+deploy on yes" behavior wasn't
+explicitly requested in this follow-up - it's carried over from the version-bump precedent for
+consistency and because a local-only edit wouldn't actually un-break anything live. Flag to the
+user if that assumption should be narrower (e.g. local-file-only, no push/deploy).
+
+Wired into **both** delete paths in `delete.ts` via a shared `reportModuleDeletions` helper (mirrors
+`push.ts`'s `reportModulePublishes`):
+
+- `deleteSingleFileAndReport` - the common case (`delete --file`, or the interactive "specific
+  file" picker) - reconciles right after the module's own local+remote deletion succeeds.
+- `deleteOrphansAndReport` - batch deletion of remote-only records with no local file
+  (`--entity action-modules` / `--all`) - reconciles once per module actually deleted, using each
+  deleted record's own `label` (= `entity.fileName(record)`, same as the module's name) rather than
+  its id, since the reconciliation looks Actions up by `module_name`. This path wasn't explicitly
+  asked for but covers the same risk (an Action referencing a module that's about to disappear) -
+  flag to the user if it should be narrower in scope than the file-delete case.
+- Respects the existing `--yes` flag (delete already had one; no new flag needed here).
+
+## Still open / not addressed this session
+
+- `generate` support for Action Modules (deferred - see above, waiting on templates).
+- `enrichActionWithModuleIds`-equivalent for `actions` (see item 3 above) - only relevant once
+  hand-written `modules[]` entries (name+number only, no ids) need to push successfully.
+- Nothing else from the first-pass review remains open for Action Modules specifically - the entity
+  is now at parity with `actions`/`clients` for pull/push/clone/delete/watch/validate, plus the two
+  deploy-cli behaviors (auto-publish, version reconciliation) ported with the user's own UX design
+  rather than deploy-cli's.
 
 ## Code style notes for this package (from `AGENTS.md`, `packages/core/src/management-api/AGENTS.md`)
 

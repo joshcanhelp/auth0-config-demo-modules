@@ -48,7 +48,7 @@ describe("pushSingleFile", () => {
     dir = await mkdtemp(join(tmpdir(), "push-test-"));
     await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
 
-    const filePath = await pushSingleFile(fakeApi, dir, fakeEntity, "My App");
+    const { filePath } = await pushSingleFile(fakeApi, dir, fakeEntity, "My App");
 
     expect(filePath).toBe(join(dir, "clients", "My App.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
@@ -68,7 +68,7 @@ describe("pushSingleFile", () => {
     dir = await mkdtemp(join(tmpdir(), "push-test-"));
     await writeLocalFile(dir, "My App", { client_id: "abc123", name: "Renamed App" });
 
-    const filePath = await pushSingleFile(fakeApi, dir, fakeEntity, "My App");
+    const { filePath } = await pushSingleFile(fakeApi, dir, fakeEntity, "My App");
 
     expect(filePath).toBe(join(dir, "clients", "My App.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
@@ -89,7 +89,7 @@ describe("pushSingleFile", () => {
       update: async (_api, id, body) => ({ ...body, client_id: id }),
     };
 
-    const filePath = await pushSingleFile(fakeApi, dir, entityEchoingBody, "My App");
+    const { filePath } = await pushSingleFile(fakeApi, dir, entityEchoingBody, "My App");
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written.webhook_url).toBe("https://hooks.slack.com/##SLACK_TOKEN##");
@@ -130,7 +130,12 @@ describe("pushSingleFile", () => {
       }),
     };
 
-    const filePath = await pushSingleFile(fakeApi, dir, entityWithSecrets, "My Action");
+    const { filePath } = await pushSingleFile(
+      fakeApi,
+      dir,
+      entityWithSecrets,
+      "My Action"
+    );
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({
@@ -144,6 +149,34 @@ describe("pushSingleFile", () => {
         },
       ],
     });
+  });
+
+  it("calls entity.publishAfterWrite with the updated record's id and resolved local content, when defined", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Module", {
+      id: "abc123",
+      name: "My Module",
+      all_changes_published: true,
+    });
+
+    const calls: unknown[] = [];
+    const entityWithPublish: EntityDefinition = {
+      ...fakeEntity,
+      identifierField: "id",
+      publishAfterWrite: async (_api, id, record) => {
+        calls.push({ id, record });
+        return { version_number: 2 };
+      },
+    };
+
+    await pushSingleFile(fakeApi, dir, entityWithPublish, "My Module");
+
+    expect(calls).toEqual([
+      {
+        id: "abc123",
+        record: { id: "abc123", name: "My Module", all_changes_published: true },
+      },
+    ]);
   });
 });
 
@@ -235,7 +268,7 @@ describe("importSingleFile", () => {
     dir = await mkdtemp(join(tmpdir(), "push-test-"));
     await writeLocalFile(dir, "New App", { name: "New App" });
 
-    const filePath = await importSingleFile(fakeApi, dir, fakeEntity, "New App");
+    const { filePath } = await importSingleFile(fakeApi, dir, fakeEntity, "New App");
 
     expect(filePath).toBe(join(dir, "clients", "New App.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
@@ -267,7 +300,12 @@ describe("importSingleFile", () => {
       create: async (_api, body) => ({ ...body, client_id: "created-id" }),
     };
 
-    const filePath = await importSingleFile(fakeApi, dir, entityEchoingBody, "New App");
+    const { filePath } = await importSingleFile(
+      fakeApi,
+      dir,
+      entityEchoingBody,
+      "New App"
+    );
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written.webhook_url).toBe("https://hooks.slack.com/##SLACK_TOKEN##");
@@ -306,7 +344,12 @@ describe("importSingleFile", () => {
       }),
     };
 
-    const filePath = await importSingleFile(fakeApi, dir, entityWithSecrets, "New Action");
+    const { filePath } = await importSingleFile(
+      fakeApi,
+      dir,
+      entityWithSecrets,
+      "New Action"
+    );
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({
@@ -331,7 +374,7 @@ describe("importSingleFile", () => {
       afterCreate: (record) => ({ ...record, callbacks: ["http://localhost:3000"] }),
     };
 
-    const filePath = await importSingleFile(
+    const { filePath } = await importSingleFile(
       fakeApi,
       dir,
       entityWithAfterCreate,
@@ -345,6 +388,43 @@ describe("importSingleFile", () => {
       callbacks: ["http://localhost:3000"],
       updated: true,
     });
+  });
+
+  it("calls entity.publishAfterWrite with the new record's id, when defined and no afterCreate", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New Module", { name: "New Module" });
+
+    const calls: unknown[] = [];
+    const entityWithPublish: EntityDefinition = {
+      ...fakeEntity,
+      publishAfterWrite: async (_api, id, record) => {
+        calls.push({ id, record });
+        return undefined;
+      },
+    };
+
+    await importSingleFile(fakeApi, dir, entityWithPublish, "New Module");
+
+    expect(calls).toEqual([{ id: "created-New Module", record: { name: "New Module" } }]);
+  });
+
+  it("calls entity.publishAfterWrite after the afterCreate redeploy, with the redeployed record's id", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New App", { name: "New App" });
+
+    const calls: unknown[] = [];
+    const entityWithBoth: EntityDefinition = {
+      ...fakeEntity,
+      afterCreate: (record) => ({ ...record, callbacks: ["http://localhost:3000"] }),
+      publishAfterWrite: async (_api, id, record) => {
+        calls.push({ id, record });
+        return undefined;
+      },
+    };
+
+    await importSingleFile(fakeApi, dir, entityWithBoth, "New App");
+
+    expect(calls).toEqual([{ id: "created-New App", record: { name: "New App" } }]);
   });
 });
 
@@ -364,7 +444,7 @@ describe("importAllNewFiles", () => {
     await writeLocalFile(dir, "New App One", { name: "New App One" });
     await writeLocalFile(dir, "New App Two", { name: "New App Two" });
 
-    const created = await importAllNewFiles(fakeApi, dir, fakeEntity);
+    const { created } = await importAllNewFiles(fakeApi, dir, fakeEntity);
 
     expect(created.sort()).toEqual(
       [

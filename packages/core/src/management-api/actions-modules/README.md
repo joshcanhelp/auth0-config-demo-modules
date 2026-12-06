@@ -37,18 +37,20 @@ this file only covers what's different here.
   `{ code, secrets, dependencies }`; `name` is stripped from a write body the same way read-only
   fields are, not because it's read-only but because this call rejects it outright.
 
-## Known gap, not yet designed
+## Version reconciliation (built in `packages/tenant-config`)
 
 Publishing a new version bumps `latest_version_number` on the module (API-side only - not
 persisted to local config, see above), but doesn't touch any Action that references this module by
 `{ module_name, module_version_number }` - those references go stale until something explicitly
-reconciles them. The decision (confirmed with the user, 2026-11-23): after a push publishes a new
-module version, referencing actions' `modules[]` entries should be bumped to the new version
-number - read directly off `publishVersion()`'s own response, not a local copy of
-`latest_version_number` (there isn't one) - and pushed too. That reconciliation is
-push-orchestration logic spanning two entities - it belongs in `packages/tenant-config`, once an
-`actions` entity exists there to reconcile, not in this directory (see `../AGENTS.md` on where
-that boundary sits). Not yet built.
+reconciles them. As decided (confirmed with the user, 2026-11-23), this is push-orchestration logic
+spanning two entities, so it isn't in this directory - it's
+`packages/tenant-config/src/reconcileModuleVersion.ts`, reading the new version number/id directly
+off `publishVersion()`'s own response (via `entityRegistry.ts`'s `publishAfterWrite` hook on the
+`action-modules` entity), not a local copy of `latest_version_number` (there still isn't one). Per
+a later decision (confirmed with the user, 2026-12-06): every local Action referencing the module is
+found, the user is asked once whether to bump and redeploy all of them, and a "yes" updates each
+one's `modules[]` entry and deploys it unconditionally - independent of that Action's own `deployed`
+flag. Wired into both `push` and `watch`.
 
 ## Endpoints
 

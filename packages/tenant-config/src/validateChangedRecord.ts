@@ -1,5 +1,10 @@
 import type { Management } from "auth0";
+import type { UserSchemaDef } from "auth0-config-demo-modules/packages/core/src/tenantUserSchema.js";
 import type { EntityDefinition } from "./entityRegistry.js";
+import {
+  validateActionModules,
+  validateActions,
+} from "./validate/entity-handlers/actions/index.js";
 import { validateClients } from "./validate/entity-handlers/clients/index.js";
 import { isFindingSkipped, loadSkipConfig } from "./validate/utils/skipConfig.js";
 import type { TenantTag } from "./validate/utils/tenantTag.js";
@@ -8,18 +13,22 @@ import type { Finding, FindingLevel } from "./validate/utils/types.js";
 // Mirrors validate/runValidate.ts's own per-entity dispatch (SUPPORTED_ENTITIES/loadAndValidate),
 // scoped down to validating one already-loaded record instead of every file for an entity read
 // fresh from disk. Needs a new entry here whenever an entity gets both a validate handler and an
-// entityRegistry.ts entry - entityRegistry only has "clients" today, so that's all this covers.
+// entityRegistry.ts entry.
 const SINGLE_RECORD_VALIDATORS: Partial<
   Record<
     string,
     (
       record: Record<string, unknown>,
-      tenantTag: TenantTag | undefined
+      tenantTag: TenantTag | undefined,
+      userSchema: UserSchemaDef | null
     ) => Promise<Finding[]>
   >
 > = {
-  clients: (record, tenantTag) =>
+  "clients": (record, tenantTag) =>
     validateClients([record as Management.Client], tenantTag),
+  "actions": (record, tenantTag, userSchema) =>
+    validateActions([record], userSchema, tenantTag),
+  "action-modules": (record, tenantTag) => validateActionModules([record], tenantTag),
 };
 
 // Finding levels severe enough to be worth a deploy-time interruption - `recommended`/
@@ -39,12 +48,13 @@ export async function validateChangedRecord(
   tenantsRoot: string,
   entity: EntityDefinition,
   record: Record<string, unknown>,
-  tenantTag: TenantTag | undefined
+  tenantTag: TenantTag | undefined,
+  userSchema: UserSchemaDef | null = null
 ): Promise<Finding[] | null> {
   const validate = SINGLE_RECORD_VALIDATORS[entity.name];
   if (!validate) return null;
 
   const skipConfig = loadSkipConfig(tenantDir, tenantsRoot);
-  const findings = await validate(record, tenantTag);
+  const findings = await validate(record, tenantTag, userSchema);
   return findings.filter((finding) => !isFindingSkipped(finding, skipConfig));
 }

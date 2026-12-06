@@ -20,7 +20,10 @@
     },
     {
       "path": "../auth0-deploy-cli",
-    }
+    },
+    {
+      "path": "../auth0-templates",
+    },
   ],
 	"settings": {}
 }

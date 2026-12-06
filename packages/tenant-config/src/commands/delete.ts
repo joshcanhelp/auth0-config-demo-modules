@@ -8,7 +8,11 @@ import {
   printWarning,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
-import { deleteRemoteRecords, deleteSingleFile, planRemoteDeletion } from "../deleteEntity.js";
+import {
+  deleteRemoteRecords,
+  deleteSingleFile,
+  planRemoteDeletion,
+} from "../deleteEntity.js";
 import {
   ENTITY_REGISTRY,
   findEntityDefinition,
@@ -16,6 +20,7 @@ import {
   type EntityDefinition,
 } from "../entityRegistry.js";
 import { localEntityNames, localFileNames } from "../localEntityFiles.js";
+import { reconcileActionModuleDeletion } from "../reconcileModuleVersion.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 import { resolveTenantDomain } from "../resolveTenantDomain.js";
 
@@ -40,6 +45,25 @@ function fileLabel(entity: EntityDefinition, baseFileName: string): string {
   return entity.codeField
     ? `${entity.name}/${baseFileName}/`
     : `${entity.name}/${baseFileName}.json`;
+}
+
+// Reconciles every Action referencing a module that was just deleted - a no-op for every other
+// entity, since reconcileActionModuleDeletion only matters for "action-modules". `moduleNames` are
+// the deleted module's own names (fileLabel-stable, same as entity.fileName(record)).
+async function reportModuleDeletions(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  prompts: PromptSession,
+  entity: EntityDefinition,
+  moduleNames: string[],
+  skipConfirm: boolean
+): Promise<void> {
+  if (entity.name !== "action-modules") return;
+  for (const moduleName of moduleNames) {
+    await reconcileActionModuleDeletion(api, tenantDir, prompts, moduleName, {
+      skipConfirm,
+    });
+  }
 }
 
 // Plans, confirms (unless skipConfirm), then deletes every orphaned remote record for one entity
@@ -72,7 +96,9 @@ async function deleteOrphansAndReport(
   }
 
   if (orphanedRemoteRecords.length === 0) {
-    printStepDone(`No orphaned ${entity.name} records on the tenant - nothing to delete.`);
+    printStepDone(
+      `No orphaned ${entity.name} records on the tenant - nothing to delete.`
+    );
     return;
   }
 
@@ -100,6 +126,19 @@ async function deleteOrphansAndReport(
   printStepDone(
     `Deleted ${deleted.length} ${entity.name} record${deleted.length === 1 ? "" : "s"}`
   );
+
+  const deletedIds = new Set(deleted);
+  const deletedLabels = orphanedRemoteRecords
+    .filter((record) => deletedIds.has(record.id))
+    .map((record) => record.label);
+  await reportModuleDeletions(
+    api,
+    tenantDir,
+    prompts,
+    entity,
+    deletedLabels,
+    skipConfirm
+  );
 }
 
 // Confirms (unless skipConfirm), then deletes the one record a local file represents, remotely
@@ -116,7 +155,9 @@ async function deleteSingleFileAndReport(
   const label = fileLabel(entity, baseFileName);
   const confirmed =
     skipConfirm ||
-    (await prompts.confirm(`Permanently delete "${label}" from "${domain}" and locally?`));
+    (await prompts.confirm(
+      `Permanently delete "${label}" from "${domain}" and locally?`
+    ));
   if (!confirmed) {
     printStepInfo("Skipped - nothing deleted.");
     return;
@@ -124,6 +165,15 @@ async function deleteSingleFileAndReport(
 
   await deleteSingleFile(api, tenantDir, entity, baseFileName);
   printStepDone(`Deleted ${label}`);
+
+  await reportModuleDeletions(
+    api,
+    tenantDir,
+    prompts,
+    entity,
+    [baseFileName],
+    skipConfirm
+  );
 }
 
 // The bare `delete` fallback when none of --file/--entity/--all were given - always confirms,
@@ -138,7 +188,10 @@ async function promptAndDelete(
   const mode = await prompts.select<"file" | "entity" | "all">(
     "What do you want to delete?",
     [
-      { label: "A specific file (removes it from the tenant and locally)", value: "file" },
+      {
+        label: "A specific file (removes it from the tenant and locally)",
+        value: "file",
+      },
       {
         label: "Remote records with no local file, for a specific entity type",
         value: "entity",
@@ -183,7 +236,15 @@ async function promptAndDelete(
     "Which file?",
     fileNames.map((name) => ({ label: name, value: name }))
   );
-  await deleteSingleFileAndReport(api, tenantDir, entity, baseFileName, prompts, false, domain);
+  await deleteSingleFileAndReport(
+    api,
+    tenantDir,
+    entity,
+    baseFileName,
+    prompts,
+    false,
+    domain
+  );
 }
 
 async function runDelete(options: DeleteOptions, prompts: PromptSession): Promise<void> {

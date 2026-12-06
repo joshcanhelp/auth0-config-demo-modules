@@ -198,6 +198,7 @@ pullable once its `management-api` module exists.
   nothing in a push/deploy path calls it yet. Don't assume "run before push" means
   "block on any finding" vs. "warn and continue" vs. "block only on critical" - confirm before
   wiring it in, if that's ever the task.
-- `packages/core/src/management-api/actions-modules/README.md` has a standalone, unacted-on note:
-  action module version numbers need to be pulled down after deployment and reconciled with the
-  local module file - parked, not designed.
+- ~~`packages/core/src/management-api/actions-modules/README.md` has a standalone, unacted-on
+  note: action module version numbers need to be pulled down after deployment and reconciled with
+  the local module file - parked, not designed.~~ Built 2026-12-06 - see that README's "Version
+  reconciliation" section and `packages/tenant-config/src/reconcileModuleVersion.ts`.

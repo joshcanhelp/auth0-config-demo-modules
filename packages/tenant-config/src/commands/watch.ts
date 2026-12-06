@@ -4,6 +4,7 @@ import process from "node:process";
 import chalk from "chalk";
 import type { Command } from "commander";
 import {
+  loadTenantUserSchema,
   ManagementApiError,
   PromptSession,
   type SelectOption,
@@ -17,6 +18,7 @@ import {
 } from "../localEntityFiles.js";
 import { pullEntity, pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, pushSingleFile } from "../pushEntity.js";
+import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
 import { recordsAreEqual } from "../sortKeysDeep.js";
 import { LEVEL_COLOR } from "../validate/utils/levels.js";
 import { runValidate } from "../validate/runValidate.js";
@@ -164,6 +166,10 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   const targets = await resolveWatchTargets(tenantsRoot, tenantDir, options, prompts);
   const watchedEntityNames = [...new Set(targets.map((target) => target.entity.name))];
 
+  // Optional - a project without a user-schema.ts just skips the checks that depend on it (same
+  // as runValidate.ts's own use of this).
+  const userSchema = await loadTenantUserSchema(process.cwd());
+
   if (!options.skipPullPrompt) {
     const shouldPull = await prompts.confirm(
       "Pull the latest from the tenant before watching?"
@@ -258,7 +264,8 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         tenantsRoot,
         entity,
         record,
-        undefined
+        undefined,
+        userSchema
       );
       const findings = allFindings ? filterWarningFindings(allFindings) : null;
 
@@ -290,13 +297,47 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     try {
       if (typeof record[entity.identifierField] !== "string") {
         markSelfWrite(key);
-        const filePath = await importSingleFile(api, tenantDir, entity, baseFileName);
+        const { filePath, published } = await importSingleFile(
+          api,
+          tenantDir,
+          entity,
+          baseFileName
+        );
         printDone(prompts, `Imported ${filePath}`);
+        if (entity.name === "action-modules" && published) {
+          await reconcileAfterModulePublish(
+            api,
+            tenantDir,
+            prompts,
+            baseFileName,
+            published,
+            {
+              skipConfirm: false,
+            }
+          );
+        }
         return;
       }
       markSelfWrite(key);
-      const filePath = await pushSingleFile(api, tenantDir, entity, baseFileName);
+      const { filePath, published } = await pushSingleFile(
+        api,
+        tenantDir,
+        entity,
+        baseFileName
+      );
       printDone(prompts, `Pushed ${filePath}`);
+      if (entity.name === "action-modules" && published) {
+        await reconcileAfterModulePublish(
+          api,
+          tenantDir,
+          prompts,
+          baseFileName,
+          published,
+          {
+            skipConfirm: false,
+          }
+        );
+      }
     } catch (err) {
       if (err instanceof ManagementApiError && err.status === 404) {
         await confirmAndRemoveMissingRecord(prompts, tenantDir, entity, baseFileName);

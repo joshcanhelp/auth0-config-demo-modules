@@ -26,6 +26,7 @@ import {
   pushEntity,
   pushSingleFile,
 } from "../pushEntity.js";
+import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 
 interface PushOptions {
@@ -36,6 +37,7 @@ interface PushOptions {
   import: boolean;
   changedOnly: boolean;
   delete: boolean;
+  yes: boolean;
 }
 
 function requireEntity(name: string): EntityDefinition {
@@ -47,13 +49,38 @@ function requireEntity(name: string): EntityDefinition {
   return entity;
 }
 
+// Reconciles every "action-modules" publish a push/import just produced - a no-op list for every
+// other entity, since reconcileAfterModulePublish only matters for that one. `skipConfirm` is
+// --yes (see registerPushCommand), not --no-confirm - push has no other confirmation prompts
+// today, so a dedicated flag was added rather than reusing watch's name for a different thing.
+async function reportModulePublishes(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  prompts: PromptSession,
+  entity: EntityDefinition,
+  publishes: { baseFileName: string; response: Record<string, unknown> }[],
+  skipConfirm: boolean
+): Promise<void> {
+  if (entity.name !== "action-modules") return;
+  for (const { baseFileName, response } of publishes) {
+    await reconcileAfterModulePublish(api, tenantDir, prompts, baseFileName, response, {
+      skipConfirm,
+    });
+  }
+}
+
 async function pushAndReport(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition,
-  prompts: PromptSession
+  prompts: PromptSession,
+  skipConfirm: boolean
 ): Promise<void> {
-  const { pushed, newFiles, staleFiles } = await pushEntity(api, tenantDir, entity);
+  const { pushed, newFiles, staleFiles, published } = await pushEntity(
+    api,
+    tenantDir,
+    entity
+  );
   printStepDone(
     `Pushed ${pushed.length} ${entity.name} file${pushed.length === 1 ? "" : "s"}`
   );
@@ -66,6 +93,7 @@ async function pushAndReport(
   for (const baseFileName of staleFiles) {
     await confirmAndRemoveMissingRecord(prompts, tenantDir, entity, baseFileName);
   }
+  await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
 }
 
 // Shared by --file and the interactive "specific file" picker.
@@ -74,11 +102,27 @@ async function pushSingleFileOrConfirmDeletion(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string,
-  prompts: PromptSession
+  prompts: PromptSession,
+  skipConfirm: boolean
 ): Promise<void> {
   try {
-    const filePath = await pushSingleFile(api, tenantDir, entity, baseFileName);
+    const { filePath, published } = await pushSingleFile(
+      api,
+      tenantDir,
+      entity,
+      baseFileName
+    );
     printStepDone(`Pushed ${filePath}`);
+    if (published) {
+      await reportModulePublishes(
+        api,
+        tenantDir,
+        prompts,
+        entity,
+        [{ baseFileName, response: published }],
+        skipConfirm
+      );
+    }
   } catch (err) {
     if (err instanceof ManagementApiError && err.status === 404) {
       await confirmAndRemoveMissingRecord(prompts, tenantDir, entity, baseFileName);
@@ -96,13 +140,15 @@ async function importForEntity(
   tenantDir: string,
   prompts: PromptSession,
   entity: EntityDefinition,
-  importAll: boolean
+  importAll: boolean,
+  skipConfirm: boolean
 ): Promise<void> {
   if (importAll) {
-    const created = await importAllNewFiles(api, tenantDir, entity);
+    const { created, published } = await importAllNewFiles(api, tenantDir, entity);
     printStepDone(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
+    await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
     return;
   }
 
@@ -122,22 +168,33 @@ async function importForEntity(
   );
 
   if (choice === "__all__") {
-    const created = await importAllNewFiles(api, tenantDir, entity);
+    const { created, published } = await importAllNewFiles(api, tenantDir, entity);
     printStepDone(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
+    await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
     return;
   }
 
-  const filePath = await importSingleFile(api, tenantDir, entity, choice);
+  const { filePath, published } = await importSingleFile(api, tenantDir, entity, choice);
   printStepDone(`Imported ${filePath}`);
+  if (published) {
+    await reportModulePublishes(
+      api,
+      tenantDir,
+      prompts,
+      entity,
+      [{ baseFileName: choice, response: published }],
+      skipConfirm
+    );
+  }
 }
 
 async function runImport(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   prompts: PromptSession,
-  options: { entity?: string[]; all: boolean }
+  options: { entity?: string[]; all: boolean; yes: boolean }
 ): Promise<void> {
   const entityName =
     options.entity?.[0] ??
@@ -148,14 +205,22 @@ async function runImport(
           ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e.name }))
         ));
 
-  await importForEntity(api, tenantDir, prompts, requireEntity(entityName), options.all);
+  await importForEntity(
+    api,
+    tenantDir,
+    prompts,
+    requireEntity(entityName),
+    options.all,
+    options.yes
+  );
 }
 
 // The bare `push` fallback when none of --file/--entity/--all/--import were given.
 async function promptAndPush(
   api: Auth0ManagementApiClient,
   tenantDir: string,
-  prompts: PromptSession
+  prompts: PromptSession,
+  skipConfirm: boolean
 ): Promise<void> {
   const mode = await prompts.select<"file" | "entity" | "all" | "import">(
     "What do you want to push?",
@@ -168,7 +233,7 @@ async function promptAndPush(
   );
 
   if (mode === "import") {
-    await runImport(api, tenantDir, prompts, { all: false });
+    await runImport(api, tenantDir, prompts, { all: false, yes: skipConfirm });
     return;
   }
 
@@ -179,7 +244,7 @@ async function promptAndPush(
       "Nothing local to push - no entity directories exist yet for this tenant."
     );
     for (const name of names)
-      await pushAndReport(api, tenantDir, requireEntity(name), prompts);
+      await pushAndReport(api, tenantDir, requireEntity(name), prompts, skipConfirm);
     return;
   }
 
@@ -188,7 +253,7 @@ async function promptAndPush(
       "Which entity type?",
       ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
     );
-    await pushAndReport(api, tenantDir, entity, prompts);
+    await pushAndReport(api, tenantDir, entity, prompts, skipConfirm);
     return;
   }
 
@@ -215,7 +280,14 @@ async function promptAndPush(
     "Which file?",
     pushableFileNames.map((name) => ({ label: name, value: name }))
   );
-  await pushSingleFileOrConfirmDeletion(api, tenantDir, entity, baseFileName, prompts);
+  await pushSingleFileOrConfirmDeletion(
+    api,
+    tenantDir,
+    entity,
+    baseFileName,
+    prompts,
+    skipConfirm
+  );
 }
 
 async function runPush(options: PushOptions, prompts: PromptSession): Promise<void> {
@@ -246,7 +318,8 @@ async function runPush(options: PushOptions, prompts: PromptSession): Promise<vo
       tenantDir,
       requireEntity(target.entityName),
       target.baseFileName,
-      prompts
+      prompts,
+      options.yes
     );
     return;
   }
@@ -269,7 +342,7 @@ async function runPush(options: PushOptions, prompts: PromptSession): Promise<vo
 
   if (options.entity && options.entity.length > 0) {
     for (const name of options.entity)
-      await pushAndReport(api, tenantDir, requireEntity(name), prompts);
+      await pushAndReport(api, tenantDir, requireEntity(name), prompts, options.yes);
     return;
   }
 
@@ -282,11 +355,11 @@ async function runPush(options: PushOptions, prompts: PromptSession): Promise<vo
       return;
     }
     for (const name of names)
-      await pushAndReport(api, tenantDir, requireEntity(name), prompts);
+      await pushAndReport(api, tenantDir, requireEntity(name), prompts, options.yes);
     return;
   }
 
-  await promptAndPush(api, tenantDir, prompts);
+  await promptAndPush(api, tenantDir, prompts, options.yes);
 }
 
 export function registerPushCommand(program: Command): void {
@@ -310,6 +383,12 @@ export function registerPushCommand(program: Command): void {
     .option(
       "--delete",
       "not implemented - use the separate `delete` command instead",
+      false
+    )
+    .option(
+      "--yes",
+      "skip the confirmation before bumping and redeploying any action affected by an " +
+        "action module version publish",
       false
     )
     .action(async (options: PushOptions) => {

@@ -64,6 +64,18 @@ export interface EntityDefinition {
   // `value`/##NAME## placeholder back into that response before it's written to disk, instead of
   // letting the API's echo silently drop it - see secretsMerge.ts.
   hasSecrets?: boolean;
+  // Optional: called after a successful create/update with the local record just written (pre-
+  // remask), when that record signals a publish/deploy intent - action-modules'
+  // `all_changes_published: true`, actions' `deployed: true`. Fires the corresponding one-off API
+  // call (publishVersion/deploy) and returns its raw response, or undefined when the flag isn't
+  // set (nothing to do). Mirrors auth0-deploy-cli's actionModules.ts/actions.ts processChanges
+  // step, folded into the per-record push itself instead of a separate end-of-batch pass - see
+  // pushEntity.ts's pushSingleFile/importSingleFile for the call site.
+  publishAfterWrite?(
+    api: Auth0ManagementApiClient,
+    id: string,
+    record: Record<string, unknown>
+  ): Promise<Record<string, unknown> | undefined>;
   // Optional: array fields holding values tied to the source record's own identity (e.g. a
   // client's callback/logout/origin URLs, which embed its client_id and this project's local dev
   // app URLs) - cleared to [] by `clone` instead of carrying over stale values that point at the
@@ -118,6 +130,13 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     update: (api, id, body) =>
       api.actionModules.update(id, body as unknown as UpdateActionModuleParams),
     delete: (api, id) => api.actionModules.delete(id),
+    publishAfterWrite: async (api, id, record) => {
+      if (record.all_changes_published !== true) return undefined;
+      return (await api.actionModules.publishVersion(id)) as unknown as Record<
+        string,
+        unknown
+      >;
+    },
     identifierField: "id",
     codeField: "code",
     hasSecrets: true,
@@ -132,6 +151,10 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     update: (api, id, body) =>
       api.actions.update(id, body as unknown as UpdateActionParams),
     delete: (api, id) => api.actions.delete(id),
+    publishAfterWrite: async (api, id, record) => {
+      if (record.deployed !== true) return undefined;
+      return (await api.actions.deploy(id)) as unknown as Record<string, unknown>;
+    },
     identifierField: "id",
     codeField: "code",
     hasSecrets: true,
