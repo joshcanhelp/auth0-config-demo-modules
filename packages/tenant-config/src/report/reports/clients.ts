@@ -1,4 +1,5 @@
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
+import { renderTerminalTable } from "../utils/terminalTable.js";
 
 export interface ClientReportRow {
   name: string;
@@ -7,7 +8,7 @@ export interface ClientReportRow {
   app_type: string;
 }
 
-function toReportRows(clients: Auth0Client[]): ClientReportRow[] {
+export function toReportRows(clients: Auth0Client[]): ClientReportRow[] {
   return [...clients]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((client) => ({
@@ -18,8 +19,7 @@ function toReportRows(clients: Auth0Client[]): ClientReportRow[] {
     }));
 }
 
-// Every report is Markdown only - both what gets printed to the terminal and what gets saved to
-// reports/, if asked to - see commands/report.ts's own printAndMaybeSave.
+// The file saved to reports/, if asked to - see commands/report.ts's own printAndMaybeSave.
 export function buildClientsReport(clients: Auth0Client[], tenantName: string): string {
   const rows = toReportRows(clients);
   const lines = [
@@ -34,4 +34,14 @@ export function buildClientsReport(clients: Auth0Client[], tenantName: string): 
     ),
   ];
   return lines.join("\n") + "\n";
+}
+
+// What's actually printed to the terminal - a real bordered table instead of raw Markdown pipes,
+// built from the exact same rows buildClientsReport uses.
+export function buildClientsTerminalTable(clients: Auth0Client[]): string {
+  const rows = toReportRows(clients);
+  return renderTerminalTable(
+    ["Name", "Description", "Client ID", "Type"],
+    rows.map((row) => [row.name, row.description, row.client_id, row.app_type])
+  );
 }

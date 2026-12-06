@@ -18,6 +18,9 @@
     {
       "path": "../apivant-demo-tenant",
     },
+    {
+      "path": "../auth0-deploy-cli",
+    }
   ],
 	"settings": {}
 }

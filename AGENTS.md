@@ -19,7 +19,7 @@ Note that this app code will be used as an example and needs to be developed ste
 
 ### Code Style
 
-- Code comments should only be placed to help understand the nearby code, not document the system at large.
+- Code comments should only be placed to help understand the nearby code, not document the system at large. They should also be relevant for the code currently, not refer to a previous state.
 - README documents should concisely describe endpoints and usage, not add technical information about the system.
 - One module at a time - complete workflow before moving on
 - Use guard clauses to return/break/continue early; rely on the built-in Node strict assert
@@ -30,6 +30,8 @@ Note that this app code will be used as an example and needs to be developed ste
 - Directories should be kebab-case, files should be camelCase
 - Split logic into its own function/module only when there's real validation, parsing, or branching worth isolating (and maybe testing); keep a single-call-site, no-branching step inline in whatever calls it rather than giving it a name of its own
 - Occasional, human-run setup commands (e.g. `init`) should rely on prompts and positional args, not flags - flags are for things that run unattended or in CI/CD
+- Use a single object parameter for functions with more than one value passed in
+- Do not use single-line if statements
 
 ### After Each Coding Block
 

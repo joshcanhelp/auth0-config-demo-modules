@@ -210,14 +210,15 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
 
 ## `report`
 
-Never touches the Management API or writes to Auth0 - every report only ever reads what's already
-local. Prompts for which report to generate, prints its Markdown content to the terminal, then
-asks whether to also save it into a `reports/` directory (created if missing) at the project root.
-Declining leaves `reports/` untouched; saving overwrites the previous report of the same
-name/tenant rather than keeping a history - re-run the command for a fresh one.
+Never writes to Auth0 - every report only ever reads what's already local, except `tenants`
+(below), which also tries a live, read-only client-credentials token request per tenant. Prompts
+for which report to generate, prints its Markdown content to the terminal, then asks whether to
+also save it into a `reports/` directory (created if missing) at the project root. Declining
+leaves `reports/` untouched; saving overwrites the previous report of the same name/tenant rather
+than keeping a history - re-run the command for a fresh one.
 
 - `--tenant <name>` - skips interactive tenant selection, for a report that needs one (`clients`).
-  Ignored by a report that doesn't (`user-schema`).
+  Ignored by a report that doesn't (`user-schema`, `tenants`).
 
 Reports:
 
@@ -226,6 +227,13 @@ Reports:
   required).
 - **User schema** - the project's `user-schema.ts` field definitions (the same file `createApp.ts`
   loads at runtime). Not tenant-specific, and throws if the project has no `user-schema.ts`.
+- **Tenants** - every local tenant's name, `tenant_type`, and resolved domain, plus whether it's
+  "ready" - whether its local M2M credentials can actually get a management token right now, not
+  just whether `tenant_type`/domain/credentials are present. Checked one tenant at a time (a real
+  network call per tenant), reusing the exact same on-disk token cache
+  (`tenants/<name>/.management-token.json`) every other command does, so a token this confirms is
+  the same one a real command would reuse next rather than wasting a fetch. A tenant missing a
+  domain or M2M credentials is reported not-ready with why, without attempting a request at all.
 
 Every report is Markdown only, whether printed or saved - see `report/reports/clients.ts` and
 `report/reports/userSchema.ts` for where each one's content is actually built.
