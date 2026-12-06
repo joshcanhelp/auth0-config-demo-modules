@@ -17,6 +17,7 @@ import {
 } from "../entityRegistry.js";
 import { localEntityNames, localFileNames } from "../localEntityFiles.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
+import { resolveTenantDomain } from "../resolveTenantDomain.js";
 
 interface DeleteOptions {
   tenant?: string;
@@ -44,12 +45,16 @@ function fileLabel(entity: EntityDefinition, baseFileName: string): string {
 // Plans, confirms (unless skipConfirm), then deletes every orphaned remote record for one entity
 // type - a local file whose own id isn't live either is only ever reported (localOnlyFileNames),
 // never acted on here, since that's a different problem (see deleteEntity.ts's own comment).
+// `domain` is named in both the warning and the confirmation itself - this is permanent and
+// irreversible, so the message should never leave which real tenant is about to lose records to
+// guesswork.
 async function deleteOrphansAndReport(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition,
   prompts: PromptSession,
-  skipConfirm: boolean
+  skipConfirm: boolean,
+  domain: string
 ): Promise<void> {
   const { orphanedRemoteRecords, localOnlyFileNames } = await planRemoteDeletion(
     api,
@@ -73,7 +78,7 @@ async function deleteOrphansAndReport(
 
   printWarning(
     `About to permanently delete ${orphanedRemoteRecords.length} ${entity.name} record` +
-      `${orphanedRemoteRecords.length === 1 ? "" : "s"} from the tenant - no local file ` +
+      `${orphanedRemoteRecords.length === 1 ? "" : "s"} from "${domain}" - no local file ` +
       `represents ${orphanedRemoteRecords.length === 1 ? "it" : "them"}:`
   );
   for (const record of orphanedRemoteRecords) {
@@ -84,7 +89,7 @@ async function deleteOrphansAndReport(
     skipConfirm ||
     (await prompts.confirm(
       `Delete ${orphanedRemoteRecords.length} ${entity.name} record` +
-        `${orphanedRemoteRecords.length === 1 ? "" : "s"}?`
+        `${orphanedRemoteRecords.length === 1 ? "" : "s"} from "${domain}"?`
     ));
   if (!confirmed) {
     printStepInfo("Skipped - nothing deleted.");
@@ -105,12 +110,13 @@ async function deleteSingleFileAndReport(
   entity: EntityDefinition,
   baseFileName: string,
   prompts: PromptSession,
-  skipConfirm: boolean
+  skipConfirm: boolean,
+  domain: string
 ): Promise<void> {
   const label = fileLabel(entity, baseFileName);
   const confirmed =
     skipConfirm ||
-    (await prompts.confirm(`Permanently delete "${label}" from the tenant and locally?`));
+    (await prompts.confirm(`Permanently delete "${label}" from "${domain}" and locally?`));
   if (!confirmed) {
     printStepInfo("Skipped - nothing deleted.");
     return;
@@ -126,7 +132,8 @@ async function deleteSingleFileAndReport(
 async function promptAndDelete(
   api: Auth0ManagementApiClient,
   tenantDir: string,
-  prompts: PromptSession
+  prompts: PromptSession,
+  domain: string
 ): Promise<void> {
   const mode = await prompts.select<"file" | "entity" | "all">(
     "What do you want to delete?",
@@ -145,7 +152,7 @@ async function promptAndDelete(
 
   if (mode === "all") {
     for (const entity of ENTITY_REGISTRY) {
-      await deleteOrphansAndReport(api, tenantDir, entity, prompts, false);
+      await deleteOrphansAndReport(api, tenantDir, entity, prompts, false, domain);
     }
     return;
   }
@@ -155,7 +162,7 @@ async function promptAndDelete(
       "Which entity type?",
       ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
     );
-    await deleteOrphansAndReport(api, tenantDir, entity, prompts, false);
+    await deleteOrphansAndReport(api, tenantDir, entity, prompts, false, domain);
     return;
   }
 
@@ -176,7 +183,7 @@ async function promptAndDelete(
     "Which file?",
     fileNames.map((name) => ({ label: name, value: name }))
   );
-  await deleteSingleFileAndReport(api, tenantDir, entity, baseFileName, prompts, false);
+  await deleteSingleFileAndReport(api, tenantDir, entity, baseFileName, prompts, false, domain);
 }
 
 async function runDelete(options: DeleteOptions, prompts: PromptSession): Promise<void> {
@@ -194,42 +201,58 @@ async function runDelete(options: DeleteOptions, prompts: PromptSession): Promis
       `--tenant "${options.tenant}" doesn't match the tenant in --file's path ("${target.tenantName}")`
     );
     // Fails immediately if this tenant isn't DELETE type - before an API client is even built.
-    const { tenantDir, api } = await bootstrapTenant(
+    const { tenantName, tenantDir, api } = await bootstrapTenant(
       tenantsRoot,
       prompts,
       target.tenantName,
       { requireDeleteAccess: true }
     );
+    // bootstrapTenant already asserted this tenant has a resolvable domain, so this can only
+    // fail to re-resolve one here if something changed underneath it mid-run - tenantName is a
+    // reasonable enough fallback label for that edge case, not worth a second hard failure.
+    const domain = resolveTenantDomain(tenantDir) ?? tenantName;
     await deleteSingleFileAndReport(
       api,
       tenantDir,
       requireEntity(target.entityName),
       target.baseFileName,
       prompts,
-      options.yes
+      options.yes,
+      domain
     );
     return;
   }
 
-  const { tenantDir, api } = await bootstrapTenant(tenantsRoot, prompts, options.tenant, {
-    requireDeleteAccess: true,
-  });
+  const { tenantName, tenantDir, api } = await bootstrapTenant(
+    tenantsRoot,
+    prompts,
+    options.tenant,
+    { requireDeleteAccess: true }
+  );
+  const domain = resolveTenantDomain(tenantDir) ?? tenantName;
 
   if (options.entity && options.entity.length > 0) {
     for (const name of options.entity) {
-      await deleteOrphansAndReport(api, tenantDir, requireEntity(name), prompts, options.yes);
+      await deleteOrphansAndReport(
+        api,
+        tenantDir,
+        requireEntity(name),
+        prompts,
+        options.yes,
+        domain
+      );
     }
     return;
   }
 
   if (options.all) {
     for (const entity of ENTITY_REGISTRY) {
-      await deleteOrphansAndReport(api, tenantDir, entity, prompts, options.yes);
+      await deleteOrphansAndReport(api, tenantDir, entity, prompts, options.yes, domain);
     }
     return;
   }
 
-  await promptAndDelete(api, tenantDir, prompts);
+  await promptAndDelete(api, tenantDir, prompts, domain);
 }
 
 export function registerDeleteCommand(program: Command): void {
