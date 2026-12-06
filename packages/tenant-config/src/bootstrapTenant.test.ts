@@ -50,12 +50,14 @@ describe("assertWriteAccess", () => {
     expect(() => assertWriteAccess("my-tenant", "PUSH")).not.toThrow();
   });
 
-  it("throws for a PULL tenant", () => {
-    expect(() => assertWriteAccess("my-tenant", "PULL")).toThrow(/is a PULL tenant/);
+  // DELETE sits above PUSH in the tenant-type hierarchy (DELETE can do everything PUSH can, plus
+  // permanently delete), so a DELETE tenant satisfies a write-access check too.
+  it("does nothing for a DELETE tenant", () => {
+    expect(() => assertWriteAccess("my-tenant", "DELETE")).not.toThrow();
   });
 
-  it("throws for a DELETE tenant", () => {
-    expect(() => assertWriteAccess("my-tenant", "DELETE")).toThrow(/is a DELETE tenant/);
+  it("throws for a PULL tenant", () => {
+    expect(() => assertWriteAccess("my-tenant", "PULL")).toThrow(/is a PULL tenant/);
   });
 
   it("throws when tenant_type is missing", () => {

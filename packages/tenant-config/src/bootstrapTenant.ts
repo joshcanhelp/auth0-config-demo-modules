@@ -44,19 +44,22 @@ export function pickTenantName(
 
 export interface BootstrapTenantOptions {
   // Set by a command that writes to the tenant (push, generate --import, watch) - rejects
-  // anything but a PUSH tenant outright, before a client is even built, rather than letting
-  // whatever write call comes first fail however the API happens to fail it. pull leaves this
-  // unset: it only ever reads, so it works against any tenant type.
+  // anything but a PUSH or DELETE tenant outright, before a client is even built, rather than
+  // letting whatever write call comes first fail however the API happens to fail it. pull leaves
+  // this unset: it only ever reads, so it works against any tenant type. Tenant types form a
+  // hierarchy - PULL can only read; PUSH can read and write; DELETE can read, write, and
+  // permanently delete - so this is satisfied by either PUSH or DELETE, never just PULL.
   requireWriteAccess?: boolean;
   // Set by delete - rejects anything but a DELETE tenant outright, before a client is even
-  // built. A PUSH tenant deliberately doesn't satisfy this: DELETE is its own tenant type so a
-  // tenant has to opt in specifically to allow permanent deletes, not just writes in general.
+  // built. The top of the hierarchy: only DELETE itself satisfies this, since allowing permanent
+  // deletes is strictly more than what PUSH grants.
   requireDeleteAccess?: boolean;
 }
 
 // Separated from bootstrapTenant so the check itself is testable without driving a real token
 // fetch - takes just what it needs to decide, not the whole TenantContext. tenantType comes from
-// resolveTenantType (tenants/<name>/.auth0vant.json's "tenant_type"), not .env.
+// resolveTenantType (tenants/<name>/.auth0vant.json's "tenant_type"), not .env. Satisfied by
+// either PUSH or DELETE - see BootstrapTenantOptions's own comment on the hierarchy.
 export function assertWriteAccess(
   tenantName: string,
   tenantType: TenantType | undefined
@@ -67,16 +70,18 @@ export function assertWriteAccess(
       `(expected "PUSH", "PULL", or "DELETE")`
   );
   assert(
-    tenantType === "PUSH",
+    tenantType === "PUSH" || tenantType === "DELETE",
     `"${tenantName}" is a ${tenantType} tenant - this command writes to the tenant, so it ` +
-      `needs a PUSH tenant. Change "tenant_type" in tenants/${tenantName}/.auth0vant.json if ` +
-      `this tenant should allow writes.`
+      `needs a PUSH or DELETE tenant. Change "tenant_type" in tenants/${tenantName}/.auth0vant.json ` +
+      `if this tenant should allow writes.`
   );
 }
 
 // Same shape as assertWriteAccess, for the one command (delete) that's allowed to permanently
 // remove records - kept as its own check, rather than folded into assertWriteAccess, so a PUSH
-// tenant never accidentally qualifies for deletes just because it already allows writes.
+// tenant never accidentally qualifies for deletes just because it already allows writes. The top
+// of the hierarchy: unlike assertWriteAccess, nothing else satisfies this - DELETE is strictly
+// more permissive than PUSH, not the other way around.
 export function assertDeleteAccess(
   tenantName: string,
   tenantType: TenantType | undefined
@@ -132,12 +137,12 @@ export async function fetchTokenWithScopeRetry(
 
 // Separated from bootstrapTenant so the check itself is testable without driving a real token
 // fetch. Catches a mismatch assertWriteAccess/assertDeleteAccess can't see: tenants/<name>/.env
-// declares the right tenant_type (so that check already passed), but the M2M application's own
+// declares an allowed tenant_type (so that check already passed), but the M2M application's own
 // granted scopes turn out to be read-only - stale credentials, or a grant pared back after .env
 // was set up. Without this, the first real write/delete would fail deep inside an entity call
 // with a less obvious insufficient_scope error instead of a clear message naming the actual
-// cause. `tenantTypeLabel` only changes the wording - defaults to "PUSH" since that's by far the
-// more common caller (push, generate --import, watch); delete passes "DELETE" explicitly.
+// cause. `tenantTypeLabel` only changes the wording - bootstrapTenant passes the tenant's real
+// resolved type; the "PUSH" default just keeps this usable from a test without a third argument.
 export function assertTokenHasWriteScope(
   tenantName: string,
   token: string,
@@ -215,11 +220,15 @@ export async function bootstrapTenant(
   const clientId = env.M2M_CLIENT_ID;
   const clientSecret = env.M2M_CLIENT_SECRET;
 
+  // Resolved once - reused below both for the access checks themselves and (once one of those
+  // has passed) as the real label in assertTokenHasWriteScope's message, instead of a hardcoded
+  // guess that would misname a DELETE tenant running a push-level command.
+  const tenantType = resolveTenantType(tenantDir);
   if (options?.requireWriteAccess) {
-    assertWriteAccess(tenantName, resolveTenantType(tenantDir));
+    assertWriteAccess(tenantName, tenantType);
   }
   if (options?.requireDeleteAccess) {
-    assertDeleteAccess(tenantName, resolveTenantType(tenantDir));
+    assertDeleteAccess(tenantName, tenantType);
   }
 
   // Same on-disk cache the legacy scripts use (tenants/<name>/.management-token.json) - a fresh
@@ -234,11 +243,10 @@ export async function bootstrapTenant(
     Boolean(options?.requireWriteAccess || options?.requireDeleteAccess)
   );
 
-  if (options?.requireWriteAccess) {
-    assertTokenHasWriteScope(tenantName, token);
-  }
-  if (options?.requireDeleteAccess) {
-    assertTokenHasWriteScope(tenantName, token, "DELETE");
+  if (options?.requireWriteAccess || options?.requireDeleteAccess) {
+    // Guaranteed "PUSH" or "DELETE" here - assertWriteAccess/assertDeleteAccess above already
+    // rejected anything else, a fact the type checker can't carry across those separate calls.
+    assertTokenHasWriteScope(tenantName, token, tenantType as "PUSH" | "DELETE");
   }
 
   const api = createManagementApiClient({ domain, token, scopes: decodeTokenScopes(token) });

@@ -408,11 +408,12 @@ export function registerInitCommand(program: Command): void {
             "",
             "On that application's APIs tab, authorize it for the Auth0 Management API",
             "and grant it " +
-              (tenantType === "PUSH"
+              // Tenant types form a hierarchy - PULL reads only; PUSH reads and writes; DELETE
+              // reads, writes, and permanently deletes - so DELETE needs the same full grant as
+              // PUSH, not just delete scopes on their own.
+              (tenantType === "PUSH" || tenantType === "DELETE"
                 ? "read, create, update, and delete scopes"
-                : tenantType === "DELETE"
-                  ? "read and delete scopes"
-                  : "read scopes") +
+                : "read scopes") +
               " for every entity this tool should manage.",
           ]);
         }

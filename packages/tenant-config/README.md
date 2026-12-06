@@ -182,8 +182,10 @@ are used instead.
 
 ## `push`
 
-Requires a `PUSH` tenant (`bootstrapTenant`'s `requireWriteAccess`) - rejects a `PULL` tenant
-before building a client at all. A local file with no value under the entity's id field is "new"
+Requires a `PUSH` or `DELETE` tenant (`bootstrapTenant`'s `requireWriteAccess`) - rejects a `PULL`
+tenant before building a client at all. Tenant types form a hierarchy, each one allowing
+everything the one before it does (`PULL` → `PUSH` → `DELETE`), so a `DELETE` tenant can do
+everything `push` does too. A local file with no value under the entity's id field is "new"
 and is never touched by a regular push - only `--import` creates new records; everything else
 only ever updates a record that already has one (`pushEntity.ts`'s `requireIdentifier`).
 

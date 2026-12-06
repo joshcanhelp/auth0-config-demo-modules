@@ -30,20 +30,26 @@ never overwrites a project file that already exists.
    `.auth0vant.json` yet (adding a second tenant later doesn't ask again). Defaults to this
    tenant's name spelled out on a phone dial pad (e.g. "acme" suggests `2263`) - press enter to
    accept it, or type a different port.
-5. **Tenant type** - `PUSH` (can deploy config changes) or `PULL` (read-only).
+5. **Tenant type** - a hierarchy, each level allowing everything the one before it does: `PULL`
+   (read-only) → `PUSH` (also deploys config changes) → `DELETE` (also permanently deletes
+   records with `demo delete`).
 6. **Tenant domain** - the domain shown under Settings in the Auth0 Dashboard
    (`your-tenant.us.auth0.com`). Checked for reachability before moving on; a bad domain
    re-prompts instead of failing the whole run.
 7. **M2M client ID and secret** - an M2M application authorized for the Management API. Verified
    live by requesting a token and checking its scopes; warns if a `PULL` tenant's client has any
-   non-read scope.
+   non-read scope. A `PUSH` or `DELETE` tenant needs the same full grant either way - read,
+   create, update, and delete scopes - since `DELETE` is a superset of `PUSH`, not a separate set
+   of permissions.
 
 ## What's created
 
 In the project folder:
 
-- `package.json` - dependencies, plus scripts: `start`, `init`, `pull`, `push`, `watch`, `test`,
-  `modules:local`, `modules:remote`, `build:deploy`, `start:deploy`
+- `package.json` - dependencies, plus a script for every `demo` subcommand (`init`, `clone`,
+  `validate`, `validate-list`, `pull`, `generate`, `push`, `report`, `watch`, `fix`, `delete`,
+  `bulk-import`), plus `start`, `test`, `modules:local`, `modules:remote`, `build:deploy`,
+  `start:deploy`
 - `serve.ts` - the app's entry point
 - `eslint.config.js` - lint rules for this project's Action and database connection scripts
 - `jest.config.js` - runs smoke tests for this project's Action and database connection scripts
@@ -56,7 +62,7 @@ In `tenants/<name>/`:
 
 - `.env` - `TENANT_DOMAIN`, `M2M_CLIENT_ID`, `M2M_CLIENT_SECRET`
 - `.auth0vant.json` - `domain` and `tenant_type`, the values every other command resolves this
-  tenant's live Auth0 domain and PUSH/PULL type from
+  tenant's live Auth0 domain and `PULL`/`PUSH`/`DELETE` type from
 
 ## Switching where `auth0-config-demo-modules` comes from
 
