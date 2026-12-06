@@ -11,6 +11,7 @@ import {
   readTenantEnv,
   type ExistingTenant,
   type TenantType,
+  type TokenCache,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 import { resolveTenantDomain } from "./resolveTenantDomain.js";
@@ -110,6 +111,25 @@ function hasWriteScope(token: string): boolean {
   return decodeTokenScopes(token).some((s) => !s.startsWith("read:"));
 }
 
+// Fetches a token via `fetchToken` (already cache-aware - see getClientCredentialsToken), retrying
+// once, after clearing the cache, if the token that came back is missing a write scope this
+// command needs. A cached token can be stale with respect to scopes well before its own expiry -
+// the M2M application's grants may have changed since it was cached (e.g. delete scopes added
+// after a tenant switched to DELETE) - so a scope failure shouldn't be taken as final until a
+// genuinely fresh token has also been checked. Separated from bootstrapTenant so the retry
+// decision is testable without driving a real token fetch.
+export async function fetchTokenWithScopeRetry(
+  fetchToken: () => Promise<string>,
+  cache: TokenCache,
+  needsWriteScope: boolean
+): Promise<string> {
+  const token = await fetchToken();
+  if (!needsWriteScope || hasWriteScope(token)) return token;
+
+  cache.clear();
+  return fetchToken();
+}
+
 // Separated from bootstrapTenant so the check itself is testable without driving a real token
 // fetch. Catches a mismatch assertWriteAccess/assertDeleteAccess can't see: tenants/<name>/.env
 // declares the right tenant_type (so that check already passed), but the M2M application's own
@@ -190,6 +210,10 @@ export async function bootstrapTenant(
     env.M2M_CLIENT_SECRET,
     `tenants/${tenantName}/.env is missing M2M_CLIENT_SECRET`
   );
+  // Narrowed local bindings, not env.M2M_CLIENT_ID/SECRET directly - the asserts above don't
+  // narrow a property read lazily from inside fetchTokenWithScopeRetry's retry closure below.
+  const clientId = env.M2M_CLIENT_ID;
+  const clientSecret = env.M2M_CLIENT_SECRET;
 
   if (options?.requireWriteAccess) {
     assertWriteAccess(tenantName, resolveTenantType(tenantDir));
@@ -199,13 +223,15 @@ export async function bootstrapTenant(
   }
 
   // Same on-disk cache the legacy scripts use (tenants/<name>/.management-token.json) - a fresh
-  // token is only fetched once it actually expires, instead of on every command invocation.
+  // token is only fetched once it actually expires, instead of on every command invocation. If
+  // this command needs a write/delete scope, a cached token missing one gets exactly one retry
+  // against a freshly-cleared cache before that's treated as a real credentials problem - see
+  // fetchTokenWithScopeRetry.
   const cache = createFileCache(join(tenantDir, ".management-token.json"));
-  const token = await getClientCredentialsToken(
-    domain,
-    env.M2M_CLIENT_ID,
-    env.M2M_CLIENT_SECRET,
-    { cache }
+  const token = await fetchTokenWithScopeRetry(
+    () => getClientCredentialsToken(domain, clientId, clientSecret, { cache }),
+    cache,
+    Boolean(options?.requireWriteAccess || options?.requireDeleteAccess)
   );
 
   if (options?.requireWriteAccess) {
