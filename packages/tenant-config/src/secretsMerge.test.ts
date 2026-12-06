@@ -41,7 +41,9 @@ describe("restoreSecretsValues", () => {
   });
 
   it("passes the response through unchanged when either side has no secrets array", () => {
-    expect(restoreSecretsValues({}, { name: "My Action" })).toEqual({ name: "My Action" });
+    expect(restoreSecretsValues({}, { name: "My Action" })).toEqual({
+      name: "My Action",
+    });
     expect(restoreSecretsValues({ secrets: [] }, { name: "My Action" })).toEqual({
       name: "My Action",
     });

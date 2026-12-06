@@ -1,6 +1,10 @@
 import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
-import { localRecordsById, readEntityRecord, removeLocalRecord } from "./localEntityFiles.js";
+import {
+  localRecordsById,
+  readEntityRecord,
+  removeLocalRecord,
+} from "./localEntityFiles.js";
 
 export interface OrphanedRemoteRecord {
   id: string;

@@ -27,9 +27,9 @@ describe("buildDashboardUrl", () => {
 
 describe("buildDashboardUrlFromLogEvent", () => {
   it("builds a manage.auth0.com URL when environment_name starts with prod- and hostname is a real auth0.com domain", () => {
-    expect(
-      buildDashboardUrlFromLogEvent("mycompany.us.auth0.com", "prod-us")
-    ).toBe("https://manage.auth0.com/dashboard/us/mycompany");
+    expect(buildDashboardUrlFromLogEvent("mycompany.us.auth0.com", "prod-us")).toBe(
+      "https://manage.auth0.com/dashboard/us/mycompany"
+    );
   });
 
   it("returns empty string for a prod- environment whose hostname isn't a recognized auth0.com domain", () => {
@@ -62,7 +62,10 @@ describe("buildDashboardUrlFromLogEvent", () => {
 
   it("returns empty string when environment_name is missing", () => {
     expect(
-      buildDashboardUrlFromLogEvent("discounttire-dev.discounttire.auth0app.com", undefined)
+      buildDashboardUrlFromLogEvent(
+        "discounttire-dev.discounttire.auth0app.com",
+        undefined
+      )
     ).toBe("");
   });
 });

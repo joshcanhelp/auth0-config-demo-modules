@@ -13,4 +13,7 @@
 // Like actions-modules, there's no live secret to strip: an action's `secrets` field only ever
 // returns { name, updated_at } - confirmed by the same pulled actions (empty array, but the shape
 // holds).
-export const ACTION_EXPORT_EXCLUDED_FIELDS = ["current_version", "deployed_version"] as const;
+export const ACTION_EXPORT_EXCLUDED_FIELDS = [
+  "current_version",
+  "deployed_version",
+] as const;

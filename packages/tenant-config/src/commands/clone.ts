@@ -101,7 +101,10 @@ async function reportPendingPlaceholders(
 // order. This just surfaces whether that's already happened, using init's own definition of
 // "configured" (no reimplementation, so the two can't quietly drift apart), rather than silently
 // leaving someone to discover it's missing the first time `push` fails.
-async function reportTenantConfigured(destTenantDir: string, destName: string): Promise<void> {
+async function reportTenantConfigured(
+  destTenantDir: string,
+  destName: string
+): Promise<void> {
   const env = await readTenantEnv(destTenantDir);
   const configured =
     isTenantConfigured(env) &&
@@ -176,14 +179,24 @@ async function promptAndClone(
 
   if (mode === "all") {
     for (const name of localNames)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
+      await cloneAndReport(
+        sourceTenantDir,
+        destTenantDir,
+        requireEntity(name),
+        placeholderNames
+      );
     return;
   }
 
   if (mode === "entity") {
     const chosenNames = await selectMultiple(prompts, "Which entity types?", localNames);
     for (const name of chosenNames)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
+      await cloneAndReport(
+        sourceTenantDir,
+        destTenantDir,
+        requireEntity(name),
+        placeholderNames
+      );
     return;
   }
 
@@ -251,7 +264,8 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
     );
 
   const destName =
-    options.to ?? (await prompts.text("New or existing tenant folder name to clone into"));
+    options.to ??
+    (await prompts.text("New or existing tenant folder name to clone into"));
   assert(
     isValidTenantName(destName),
     `Tenant folder name can only contain letters, numbers, "-", and "_" - got "${destName}"`
@@ -282,7 +296,12 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
     }
   } else if (options.entity && options.entity.length > 0) {
     for (const name of options.entity)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
+      await cloneAndReport(
+        sourceTenantDir,
+        destTenantDir,
+        requireEntity(name),
+        placeholderNames
+      );
   } else if (options.all) {
     const names = await localEntityNames(sourceTenantDir);
     assert(
@@ -290,7 +309,12 @@ async function runClone(options: CloneOptions, prompts: PromptSession): Promise<
       "Nothing local to clone - no entity directories exist yet for this tenant."
     );
     for (const name of names)
-      await cloneAndReport(sourceTenantDir, destTenantDir, requireEntity(name), placeholderNames);
+      await cloneAndReport(
+        sourceTenantDir,
+        destTenantDir,
+        requireEntity(name),
+        placeholderNames
+      );
   } else {
     await promptAndClone(sourceTenantDir, destTenantDir, prompts, placeholderNames);
   }

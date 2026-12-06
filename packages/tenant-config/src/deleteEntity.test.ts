@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
-import { deleteRemoteRecords, deleteSingleFile, planRemoteDeletion } from "./deleteEntity.js";
+import {
+  deleteRemoteRecords,
+  deleteSingleFile,
+  planRemoteDeletion,
+} from "./deleteEntity.js";
 
 const fakeClients: Record<string, unknown>[] = [
   { client_id: "abc123", name: "My App" },
@@ -53,12 +57,17 @@ describe("planRemoteDeletion", () => {
   it("reports a local file whose id isn't live as localOnlyFileNames, without deleting it", async () => {
     dir = await mkdtemp(join(tmpdir(), "delete-test-"));
     await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
-    await writeLocalFile(dir, "Already Gone", { client_id: "zzz999", name: "Already Gone" });
+    await writeLocalFile(dir, "Already Gone", {
+      client_id: "zzz999",
+      name: "Already Gone",
+    });
 
     const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
 
     expect(plan.localOnlyFileNames).toEqual(["Already Gone"]);
-    await expect(access(join(dir, "clients", "Already Gone.json"))).resolves.toBeUndefined();
+    await expect(
+      access(join(dir, "clients", "Already Gone.json"))
+    ).resolves.toBeUndefined();
   });
 
   it("leaves a local file with no identifierField out of both lists", async () => {
@@ -77,7 +86,10 @@ describe("planRemoteDeletion", () => {
   it("finds nothing orphaned when every remote record already has a local file", async () => {
     dir = await mkdtemp(join(tmpdir(), "delete-test-"));
     await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
-    await writeLocalFile(dir, "Orphaned App", { client_id: "def456", name: "Orphaned App" });
+    await writeLocalFile(dir, "Orphaned App", {
+      client_id: "def456",
+      name: "Orphaned App",
+    });
 
     const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
 

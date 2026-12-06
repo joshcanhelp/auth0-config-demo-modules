@@ -15,9 +15,7 @@ describe("formatLogEventLine", () => {
       },
       "tenant-a"
     );
-    expect(line).toBe(
-      "🟢 *tenant-a* ⋅ Success Login ⋅ jane@example.com ⋅ 10:00:00Z"
-    );
+    expect(line).toBe("🟢 *tenant-a* ⋅ Success Login ⋅ jane@example.com ⋅ 10:00:00Z");
   });
 
   it("formats a known failure event with a red pill", () => {
@@ -66,7 +64,11 @@ describe("formatLogEventLine", () => {
     const line = formatLogEventLine(
       {
         log_id: "90020261204000000000000000000001",
-        data: { type: "s", hostname: "my-tenant.us.auth0.com", environment_name: "prod-us" },
+        data: {
+          type: "s",
+          hostname: "my-tenant.us.auth0.com",
+          environment_name: "prod-us",
+        },
       },
       "tenant-a"
     );
@@ -103,7 +105,13 @@ describe("formatLogEventLine", () => {
 
   it("omits the link when there's no log_id even if the dashboard URL resolves", () => {
     const line = formatLogEventLine(
-      { data: { type: "s", hostname: "my-tenant.us.auth0.com", environment_name: "prod-us" } },
+      {
+        data: {
+          type: "s",
+          hostname: "my-tenant.us.auth0.com",
+          environment_name: "prod-us",
+        },
+      },
       "tenant-a"
     );
     expect(line).not.toContain("View log");

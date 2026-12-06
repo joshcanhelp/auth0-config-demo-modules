@@ -133,10 +133,9 @@ describe("createActionModulesNamespace", () => {
     });
 
     it("succeeds when defaultScopes already covers what's needed", async () => {
-      const actionModules = createActionModulesNamespace(
-        { request: vi.fn() },
-        ["delete:actions"]
-      );
+      const actionModules = createActionModulesNamespace({ request: vi.fn() }, [
+        "delete:actions",
+      ]);
 
       await expect(actionModules.delete("mod-abc123")).resolves.toBeUndefined();
     });

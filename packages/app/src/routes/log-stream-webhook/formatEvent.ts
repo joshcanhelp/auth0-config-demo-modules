@@ -78,7 +78,10 @@ export function formatLogEventLine(event: Auth0LogEvent, tenantName: string): st
   const label = eventType?.label ?? typeCode;
   const actor = data.user_name ?? data.user_id ?? data.client_name ?? "-";
   const time = formatTime(data.date);
-  const dashboardUrl = buildDashboardUrlFromLogEvent(data.hostname, data.environment_name);
+  const dashboardUrl = buildDashboardUrlFromLogEvent(
+    data.hostname,
+    data.environment_name
+  );
   const logUrl =
     dashboardUrl && event.log_id ? `${dashboardUrl}/logs/${event.log_id}` : undefined;
 

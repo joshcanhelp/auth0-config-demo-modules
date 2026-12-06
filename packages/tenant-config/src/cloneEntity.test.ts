@@ -294,10 +294,7 @@ describe("cloneSingleFile", () => {
         code: "./actions/Post Login/code.js",
       })
     );
-    await writeFile(
-      join(sourceDir, "actions", "Post Login", "code.js"),
-      "current code"
-    );
+    await writeFile(join(sourceDir, "actions", "Post Login", "code.js"), "current code");
     await writeFile(
       join(sourceDir, "actions", "Post Login.json"),
       JSON.stringify({
@@ -335,7 +332,11 @@ describe("cloneSourceFileNames", () => {
     await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
     await writeFile(
       join(sourceDir, "actions", "Post Login.json"),
-      JSON.stringify({ id: "abc123", name: "Post Login", code: "./actions/Post Login/code.js" })
+      JSON.stringify({
+        id: "abc123",
+        name: "Post Login",
+        code: "./actions/Post Login/code.js",
+      })
     );
     await writeFile(join(sourceDir, "actions", "Post Login", "code.js"), "");
     await mkdir(join(sourceDir, "actions", "Pre Registration"), { recursive: true });
@@ -361,7 +362,9 @@ describe("cloneSourceFileNames", () => {
       JSON.stringify({ id: "abc123", name: "Post Login", code: "stale-leftover" })
     );
 
-    expect(await cloneSourceFileNames(sourceDir, fakeActionEntity)).toEqual(["Post Login"]);
+    expect(await cloneSourceFileNames(sourceDir, fakeActionEntity)).toEqual([
+      "Post Login",
+    ]);
   });
 
   it("falls back to localFileNames behavior for an entity with no codeField", async () => {
@@ -421,7 +424,11 @@ describe("cloneEntity", () => {
     await mkdir(join(sourceDir, "actions", "Post Login"), { recursive: true });
     await writeFile(
       join(sourceDir, "actions", "Post Login.json"),
-      JSON.stringify({ id: "abc123", name: "Post Login", code: "./actions/Post Login/code.js" })
+      JSON.stringify({
+        id: "abc123",
+        name: "Post Login",
+        code: "./actions/Post Login/code.js",
+      })
     );
     await writeFile(join(sourceDir, "actions", "Post Login", "code.js"), "legacy code");
     await mkdir(join(sourceDir, "actions", "Pre Registration"), { recursive: true });

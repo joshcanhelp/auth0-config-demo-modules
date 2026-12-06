@@ -1,10 +1,7 @@
 // Public surface of auth0-demo-core: the Management API client, the Authentication API and My
 // Account API (user profile) clients, and shared token/tenant-selection utilities.
 export * from "./management-api/index.js";
-export {
-  buildDashboardUrl,
-  buildDashboardUrlFromLogEvent,
-} from "./buildDashboardUrl.js";
+export { buildDashboardUrl, buildDashboardUrlFromLogEvent } from "./buildDashboardUrl.js";
 export * from "./clientCredentials.js";
 export { notImplemented } from "./notImplemented.js";
 export { debugLog } from "./logger.js";

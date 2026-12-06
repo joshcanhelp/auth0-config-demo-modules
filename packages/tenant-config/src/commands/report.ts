@@ -11,7 +11,10 @@ import {
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { readClients } from "auth0-config-demo-modules/packages/app/src/readClients.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import { buildClientsReport, buildClientsTerminalTable } from "../report/reports/clients.js";
+import {
+  buildClientsReport,
+  buildClientsTerminalTable,
+} from "../report/reports/clients.js";
 import {
   buildTenantReportRows,
   buildTenantsReport,
@@ -71,8 +74,16 @@ async function runClientsReport(
   const clients = readClients(tenantDir);
   const markdownContent = buildClientsReport(clients, tenantName);
   const terminalOutput =
-    chalk.bold(`Clients Report - ${tenantName}`) + "\n\n" + buildClientsTerminalTable(clients);
-  await printAndMaybeSave(prompts, terminalOutput, markdownContent, "clients", tenantName);
+    chalk.bold(`Clients Report - ${tenantName}`) +
+    "\n\n" +
+    buildClientsTerminalTable(clients);
+  await printAndMaybeSave(
+    prompts,
+    terminalOutput,
+    markdownContent,
+    "clients",
+    tenantName
+  );
 }
 
 async function runUserSchemaReport(prompts: PromptSession): Promise<void> {
@@ -100,7 +111,8 @@ async function runTenantsReport(prompts: PromptSession): Promise<void> {
 
   const rows = await buildTenantReportRows(tenants, tenantsRoot);
   const markdownContent = buildTenantsReport(rows);
-  const terminalOutput = chalk.bold("Tenants Report") + "\n\n" + buildTenantsTerminalTable(rows);
+  const terminalOutput =
+    chalk.bold("Tenants Report") + "\n\n" + buildTenantsTerminalTable(rows);
   await printAndMaybeSave(prompts, terminalOutput, markdownContent, "tenants");
 }
 
@@ -117,7 +129,8 @@ async function runReport(options: ReportOptions, prompts: PromptSession): Promis
         value: "user-schema",
       },
       {
-        label: "Tenants - local tenants' name, type, domain, and management token readiness",
+        label:
+          "Tenants - local tenants' name, type, domain, and management token readiness",
         value: "tenants",
       },
     ]

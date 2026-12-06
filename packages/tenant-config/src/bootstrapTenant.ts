@@ -249,7 +249,11 @@ export async function bootstrapTenant(
     assertTokenHasWriteScope(tenantName, token, tenantType as "PUSH" | "DELETE");
   }
 
-  const api = createManagementApiClient({ domain, token, scopes: decodeTokenScopes(token) });
+  const api = createManagementApiClient({
+    domain,
+    token,
+    scopes: decodeTokenScopes(token),
+  });
 
   return { tenantName, tenantDir, api };
 }

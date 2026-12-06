@@ -164,9 +164,7 @@ describe("createClientsNamespace", () => {
       const request = vi.fn().mockResolvedValue(undefined);
       const clients = createClientsNamespace({ request }, []);
 
-      await expect(
-        clients.delete("abc123", ["delete:clients"])
-      ).resolves.toBeUndefined();
+      await expect(clients.delete("abc123", ["delete:clients"])).resolves.toBeUndefined();
     });
 
     it("succeeds when defaultScopes already covers what's needed", async () => {
