@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderTerminalTable } from "./terminalTable.js";
+import { noWordBoundaryCell, renderTerminalTable } from "./terminalTable.js";
 
 describe("renderTerminalTable", () => {
   it("renders a header and every given row as a bordered table", () => {
@@ -31,5 +31,25 @@ describe("renderTerminalTable", () => {
     const colored = "\x1b[32mYes\x1b[39m";
     const output = renderTerminalTable(["Ready"], [[colored]]);
     expect(output).toContain(colored);
+  });
+
+  it("truncates a long, space-free cell with an ellipsis by default, even with colWidths", () => {
+    const output = renderTerminalTable(["Key"], [["app_metadata.pods_profile.member_id"]], {
+      colWidths: [10],
+    });
+
+    expect(output).toContain("…");
+  });
+
+  it("wraps a noWordBoundaryCell across lines instead of truncating it", () => {
+    const output = renderTerminalTable(
+      ["Key"],
+      [[noWordBoundaryCell("app_metadata.pods_profile.member_id")]],
+      { colWidths: [10] }
+    );
+
+    expect(output).not.toContain("…");
+    expect(output).toContain("app_meta");
+    expect(output).toContain("_id");
   });
 });

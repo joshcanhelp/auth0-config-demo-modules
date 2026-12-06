@@ -212,10 +212,11 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
 
 Never writes to Auth0 - every report only ever reads what's already local, except `tenants`
 (below), which also tries a live, read-only client-credentials token request per tenant. Prompts
-for which report to generate, prints its Markdown content to the terminal, then asks whether to
-also save it into a `reports/` directory (created if missing) at the project root. Declining
-leaves `reports/` untouched; saving overwrites the previous report of the same name/tenant rather
-than keeping a history - re-run the command for a fresh one.
+for which report to generate, prints a real bordered table to the terminal (via `cli-table3`, not
+raw Markdown pipes), then asks whether to also save the report's Markdown content into a
+`reports/` directory (created if missing) at the project root. Declining leaves `reports/`
+untouched; saving overwrites the previous report of the same name/tenant rather than keeping a
+history - re-run the command for a fresh one.
 
 - `--tenant <name>` - skips interactive tenant selection, for a report that needs one (`clients`).
   Ignored by a report that doesn't (`user-schema`, `tenants`).
@@ -226,7 +227,10 @@ Reports:
   `tenants/<tenant>/clients/*.json` (same local-only reads as `validate`, so `tenant_type` isn't
   required).
 - **User schema** - the project's `user-schema.ts` field definitions (the same file `createApp.ts`
-  loads at runtime). Not tenant-specific, and throws if the project has no `user-schema.ts`.
+  loads at runtime), flattened into one row per field (a group's own sub-fields included, at any
+  nesting depth) for the terminal table - the saved Markdown keeps the richer nested-heading
+  format instead, since that reads better as a document. Not tenant-specific, and throws if the
+  project has no `user-schema.ts`.
 - **Tenants** - every local tenant's name, `tenant_type`, and resolved domain, plus whether it's
   "ready" - whether its local M2M credentials can actually get a management token right now, not
   just whether `tenant_type`/domain/credentials are present. Checked one tenant at a time (a real

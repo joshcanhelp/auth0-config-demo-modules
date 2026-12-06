@@ -17,7 +17,10 @@ import {
   buildTenantsReport,
   buildTenantsTerminalTable,
 } from "../report/reports/tenants.js";
-import { buildUserSchemaReport } from "../report/reports/userSchema.js";
+import {
+  buildUserSchemaReport,
+  buildUserSchemaTerminalTable,
+} from "../report/reports/userSchema.js";
 import { resolveReportPath } from "../report/utils/reportPath.js";
 
 interface ReportOptions {
@@ -34,12 +37,11 @@ function writeReport(path: string, content: string): void {
   console.log(`Report written to ${path}`);
 }
 
-// Every report ends here - print to the terminal (a real bordered table for a tabular report, via
-// cli-table3, rather than raw Markdown pipes; user-schema has no table to build, so its terminal
-// output and saved content are the same string), then ask whether to also save the Markdown
-// content to reports/ (overwriting any earlier report of the same name/tenant, same as before -
-// re-run the command for a fresh one rather than keeping a history). Declining leaves reports/
-// untouched; the content is always one re-run away, so there's nothing to lose by saying no.
+// Every report ends here - print a real bordered table to the terminal (via cli-table3, rather
+// than raw Markdown), then ask whether to also save the Markdown content to reports/ (overwriting
+// any earlier report of the same name/tenant, same as before - re-run the command for a fresh one
+// rather than keeping a history). Declining leaves reports/ untouched; the content is always one
+// re-run away, so there's nothing to lose by saying no.
 async function printAndMaybeSave(
   prompts: PromptSession,
   terminalOutput: string,
@@ -81,10 +83,10 @@ async function runUserSchemaReport(prompts: PromptSession): Promise<void> {
   const schema = await loadTenantUserSchema(projectRoot);
   assert(schema, `No user-schema.ts found in ${projectRoot}`);
 
-  // A field hierarchy, not tabular data - no table to build, so the terminal and saved content
-  // are the same Markdown.
-  const content = buildUserSchemaReport(schema);
-  await printAndMaybeSave(prompts, content, content, "user-schema");
+  const markdownContent = buildUserSchemaReport(schema);
+  const terminalOutput =
+    chalk.bold("User Schema Report") + "\n\n" + buildUserSchemaTerminalTable(schema);
+  await printAndMaybeSave(prompts, terminalOutput, markdownContent, "user-schema");
 }
 
 // No --tenant flag applies here - this is a cross-tenant summary, not scoped to one. Each

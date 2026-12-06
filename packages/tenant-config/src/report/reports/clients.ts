@@ -37,11 +37,14 @@ export function buildClientsReport(clients: Auth0Client[], tenantName: string): 
 }
 
 // What's actually printed to the terminal - a real bordered table instead of raw Markdown pipes,
-// built from the exact same rows buildClientsReport uses.
+// built from the exact same rows buildClientsReport uses. Description is the one column with
+// real free text in it - capped and wrapped so a long one doesn't stretch the whole table out,
+// instead of growing to fit like every other (short, single-token) column here.
 export function buildClientsTerminalTable(clients: Auth0Client[]): string {
   const rows = toReportRows(clients);
   return renderTerminalTable(
     ["Name", "Description", "Client ID", "Type"],
-    rows.map((row) => [row.name, row.description, row.client_id, row.app_type])
+    rows.map((row) => [row.name, row.description, row.client_id, row.app_type]),
+    { colWidths: [null, 40, null, null] }
   );
 }
