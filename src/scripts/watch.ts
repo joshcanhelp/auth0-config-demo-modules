@@ -12,12 +12,19 @@ import { deployCliPush } from "../utils/deploy-cli/push-deploy.js";
 import { loadDeployConfig } from "./utils/deployConfig.js";
 import { DIR_TO_ASSET_TYPE } from "./utils/assetDirectories.js";
 
-const { tenantDir: TENANT_DIR, tenantType } = await selectTenant();
+const { tenantDir: TENANT_DIR, tenantType: resolvedTenantType } = await selectTenant();
 
-if (tenantType === "PULL") {
-  console.error("This tenant is read-only (PULL). Watch/deploy is not allowed.");
+if (resolvedTenantType !== "PUSH") {
+  console.error(
+    `This tenant type ("${resolvedTenantType}") doesn't allow watch/deploy. Only PUSH does.`
+  );
   process.exit(1);
 }
+// Re-bound as its own const so its type is the narrowed "PUSH" literal everywhere it's
+// referenced below, deployCliPush's call sites included - a plain `if` guard on
+// resolvedTenantType wouldn't narrow it inside those functions, since control-flow narrowing
+// doesn't cross function boundaries.
+const tenantType = resolvedTenantType;
 
 const { M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
 

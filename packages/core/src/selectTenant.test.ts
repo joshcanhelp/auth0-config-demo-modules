@@ -63,6 +63,12 @@ describe("selectTenant", () => {
       expect(result.tenantType).toBe("PULL");
     });
 
+    it("accepts DELETE as a valid tenant_type", async () => {
+      mockReadFileSync.mockReturnValue(JSON.stringify({ tenant_type: "DELETE" }));
+      const result = await selectTenant();
+      expect(result.tenantType).toBe("DELETE");
+    });
+
     it("exits with error when tenant_type is missing", async () => {
       mockReadFileSync.mockImplementation(() => {
         throw new Error("ENOENT: no such file");

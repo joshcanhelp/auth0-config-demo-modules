@@ -3,18 +3,19 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { confirmPrompt, selectPrompt } from "./selectPrompt.js";
+import { isTenantType, type TenantType } from "./tenantType.js";
 import { loadTenantEnvFile } from "./tenantEnv.js";
 
 export interface TenantPaths {
   tenantDir: string;
   envFile: string;
-  tenantType: "PUSH" | "PULL";
+  tenantType: TenantType;
 }
 
 export interface TenantPathsWithOptionalType {
   tenantDir: string;
   envFile: string;
-  tenantType: "PUSH" | "PULL" | undefined;
+  tenantType: TenantType | undefined;
 }
 
 const TENANTS_DIR = "./tenants";
@@ -51,25 +52,25 @@ export function parseTenantFlag(): string | undefined {
   return undefined;
 }
 
-function resolveTenantType(tenantDir: string, required: true): "PUSH" | "PULL";
+function resolveTenantType(tenantDir: string, required: true): TenantType;
 function resolveTenantType(
   tenantDir: string,
   required: false
-): "PUSH" | "PULL" | undefined;
+): TenantType | undefined;
 function resolveTenantType(
   tenantDir: string,
   required: boolean
-): "PUSH" | "PULL" | undefined {
+): TenantType | undefined {
   const value = readTenantConfigFile(tenantDir).tenant_type;
-  if (value === "PUSH" || value === "PULL") {
+  if (typeof value === "string" && isTenantType(value)) {
     return value;
   }
   if (!required && value === undefined) {
     return undefined;
   }
   console.error(
-    `Missing or invalid "tenant_type" in ${tenantDir}/.auth0vant.json (expected "PUSH" or ` +
-      `"PULL", got ${JSON.stringify(value)}).`
+    `Missing or invalid "tenant_type" in ${tenantDir}/.auth0vant.json (expected "PUSH", ` +
+      `"PULL", or "DELETE", got ${JSON.stringify(value)}).`
   );
   process.exit(1);
 }

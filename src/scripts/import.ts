@@ -30,12 +30,19 @@ const entityFlagIndex = process.argv.indexOf("--entity");
 const entityFlag =
   entityFlagIndex !== -1 ? (process.argv[entityFlagIndex + 1] ?? null) : null;
 
-const { tenantDir, tenantType } = await selectTenant();
+const { tenantDir, tenantType: resolvedTenantType } = await selectTenant();
 
-if (tenantType === "PULL") {
-  console.error("This tenant is read-only (PULL). Import is not allowed.");
+if (resolvedTenantType !== "PUSH") {
+  console.error(
+    `This tenant type ("${resolvedTenantType}") doesn't allow import. Only PUSH does.`
+  );
   process.exit(1);
 }
+// Re-bound as its own const so its type is the narrowed "PUSH" literal everywhere it's
+// referenced below, deployCliPush's call sites included - a plain `if` guard on
+// resolvedTenantType wouldn't narrow it inside those functions, since control-flow narrowing
+// doesn't cross function boundaries.
+const tenantType = resolvedTenantType;
 
 const { M2M_CLIENT_ID, M2M_CLIENT_SECRET } = process.env;
 const TENANT_DOMAIN = resolveTenantDomain(tenantDir);
