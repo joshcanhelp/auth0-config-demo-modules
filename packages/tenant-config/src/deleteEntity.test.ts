@@ -26,6 +26,14 @@ const fakeEntity: EntityDefinition = {
   fileName: (record) => String(record.name),
 };
 
+const fakeSingletonEntity: EntityDefinition = {
+  name: "settings",
+  isSingleton: true,
+  get: async () => ({}),
+  update: async (_api, _id, body) => body,
+  fileName: () => "settings",
+};
+
 const fakeApi = {} as Auth0ManagementApiClient;
 
 async function writeLocalFile(
@@ -95,6 +103,14 @@ describe("planRemoteDeletion", () => {
 
     expect(plan.orphanedRemoteRecords).toEqual([]);
     expect(plan.localOnlyFileNames).toEqual([]);
+  });
+
+  it("refuses a singleton - there's no list() to diff against", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+
+    await expect(planRemoteDeletion(fakeApi, dir, fakeSingletonEntity)).rejects.toThrow(
+      /singleton/
+    );
   });
 });
 
@@ -237,5 +253,18 @@ describe("deleteSingleFile", () => {
     await deleteSingleFile(fakeApi, dir, actionEntity, "My Action");
 
     await expect(access(join(dir, "actions", "My Action"))).rejects.toThrow();
+  });
+
+  it("only ever removes the local file for a singleton - nothing remote can be deleted", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await mkdir(join(dir, "settings"), { recursive: true });
+    await writeFile(
+      join(dir, "settings", "settings.json"),
+      JSON.stringify({ friendly_name: "Apivant" })
+    );
+
+    await deleteSingleFile(fakeApi, dir, fakeSingletonEntity, "settings");
+
+    await expect(access(join(dir, "settings", "settings.json"))).rejects.toThrow();
   });
 });

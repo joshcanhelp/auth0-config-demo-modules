@@ -67,3 +67,34 @@ describe("actions.publishAfterWrite", () => {
     expect(deploy).not.toHaveBeenCalled();
   });
 });
+
+describe("settings", () => {
+  const entity = findEntityDefinition("settings")!;
+
+  it("is registered as a singleton, with no list/create/delete/identifierField", () => {
+    expect(entity.isSingleton).toBe(true);
+    expect(entity.list).toBeUndefined();
+    expect(entity.create).toBeUndefined();
+    expect(entity.delete).toBeUndefined();
+    expect(entity.identifierField).toBeUndefined();
+  });
+
+  it("always names its file 'settings', regardless of the record", () => {
+    expect(entity.fileName({})).toBe("settings");
+    expect(entity.fileName({ friendly_name: "Apivant" })).toBe("settings");
+  });
+
+  it("get() and update() delegate straight to api.settings, ignoring the unused id", async () => {
+    const get = vi.fn().mockResolvedValue({ friendly_name: "Apivant" });
+    const update = vi.fn().mockResolvedValue({ friendly_name: "Updated" });
+    const api = { settings: { get, update } } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.get(api, "")).resolves.toEqual({ friendly_name: "Apivant" });
+    expect(get).toHaveBeenCalledWith();
+
+    await expect(entity.update(api, "", { friendly_name: "Updated" })).resolves.toEqual({
+      friendly_name: "Updated",
+    });
+    expect(update).toHaveBeenCalledWith({ friendly_name: "Updated" });
+  });
+});

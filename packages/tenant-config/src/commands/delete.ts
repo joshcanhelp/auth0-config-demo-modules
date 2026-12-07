@@ -80,6 +80,11 @@ async function deleteOrphansAndReport(
   skipConfirm: boolean,
   domain: string
 ): Promise<void> {
+  assert(
+    !entity.isSingleton,
+    `"${entity.name}" is a singleton - there are no orphaned records to scan for. Use --file ` +
+      `to remove its local file instead; there's never anything to delete remotely for it.`
+  );
   const { orphanedRemoteRecords, localOnlyFileNames } = await planRemoteDeletion(
     api,
     tenantDir,
@@ -204,7 +209,10 @@ async function promptAndDelete(
   );
 
   if (mode === "all") {
-    for (const entity of ENTITY_REGISTRY) {
+    // Orphan-scanning needs a list() to diff against - a singleton never has one, so it's left
+    // out of this sweep entirely (its only delete path is --file, local-only - see
+    // deleteOrphansAndReport's own assert).
+    for (const entity of ENTITY_REGISTRY.filter((e) => !e.isSingleton)) {
       await deleteOrphansAndReport(api, tenantDir, entity, prompts, false, domain);
     }
     return;
@@ -213,7 +221,10 @@ async function promptAndDelete(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
+      ENTITY_REGISTRY.filter((e) => !e.isSingleton).map((e) => ({
+        label: e.name,
+        value: e,
+      }))
     );
     await deleteOrphansAndReport(api, tenantDir, entity, prompts, false, domain);
     return;
@@ -307,7 +318,8 @@ async function runDelete(options: DeleteOptions, prompts: PromptSession): Promis
   }
 
   if (options.all) {
-    for (const entity of ENTITY_REGISTRY) {
+    // See promptAndDelete's own "all" branch - a singleton has no orphans to scan for.
+    for (const entity of ENTITY_REGISTRY.filter((e) => !e.isSingleton)) {
       await deleteOrphansAndReport(api, tenantDir, entity, prompts, options.yes, domain);
     }
     return;

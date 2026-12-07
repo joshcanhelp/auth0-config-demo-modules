@@ -26,7 +26,7 @@ function requireIdentifier(
   baseFileName: string,
   record: Record<string, unknown>
 ): string {
-  const id = record[entity.identifierField];
+  const id = record[entity.identifierField as string];
   assert(
     typeof id === "string",
     `"${entity.name}/${baseFileName}.json" is missing "${entity.identifierField}" - ` +
@@ -35,8 +35,22 @@ function requireIdentifier(
   return id;
 }
 
+// Whether this local record already represents something live on the tenant - true for a
+// singleton (it always exists, there's nothing to ever "import") or a collection record that
+// already has its identifierField; false only for a collection record with no identifier yet,
+// what `import` is for. Exported for watch.ts's own "import or push" branch, which needs the
+// exact same check.
+export function isExistingRecord(
+  entity: EntityDefinition,
+  record: Record<string, unknown>
+): boolean {
+  if (entity.isSingleton) return true;
+  return typeof record[entity.identifierField as string] === "string";
+}
+
 // Updates the one record a local file already represents - the file must already have an
-// identifierField (a brand-new file doesn't yet, and needs import instead). Any ##NAME##
+// identifierField (a brand-new file doesn't yet, and needs import instead), unless it's a
+// singleton, which has no identifier at all and is always updated, never imported. Any ##NAME##
 // keyword placeholder (see keywordPlaceholders.ts) is resolved from this tenant's own .env right
 // before the update call, and whatever the API hands back is re-masked before it's written to
 // disk - so a real secret value is only ever in memory, never in the local file or in process.env
@@ -48,7 +62,7 @@ export async function pushSingleFile(
   baseFileName: string
 ): Promise<WriteResult> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
-  const id = requireIdentifier(entity, baseFileName, record);
+  const id = entity.isSingleton ? "" : requireIdentifier(entity, baseFileName, record);
   const env = await readAllTenantEnvValues(tenantDir);
   const { resolved, values } = resolvePlaceholders(
     record,
@@ -94,7 +108,7 @@ export async function pushEntity(
 
   for (const baseFileName of baseFileNames) {
     const record = await readEntityRecord(tenantDir, entity, baseFileName);
-    if (typeof record[entity.identifierField] !== "string") {
+    if (!isExistingRecord(entity, record)) {
       newFiles.push(baseFileName);
       continue;
     }
@@ -115,16 +129,20 @@ export async function pushEntity(
 }
 
 // Which local files for this entity don't have an identifierField yet - what `import` offers to
-// create, and what push --all/--entity skips over and reports instead of erroring on.
+// create, and what push --all/--entity skips over and reports instead of erroring on. A singleton
+// is never "new" (see isExistingRecord), so this always returns empty for one without even
+// reading its one file.
 export async function findNewLocalFiles(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<string[]> {
+  if (entity.isSingleton) return [];
+
   const baseFileNames = await localFileNames(tenantDir, entity);
   const newFiles: string[] = [];
   for (const baseFileName of baseFileNames) {
     const record = await readEntityRecord(tenantDir, entity, baseFileName);
-    if (typeof record[entity.identifierField] !== "string") newFiles.push(baseFileName);
+    if (!isExistingRecord(entity, record)) newFiles.push(baseFileName);
   }
   return newFiles;
 }
@@ -133,7 +151,9 @@ export async function findNewLocalFiles(
 // identifierField (an existing record needs push instead, not import). When the entity defines
 // afterCreate (e.g. clients patching in callback/logout/origin URLs), the created record is
 // redeployed with those applied before anything is written locally, so the file on disk always
-// matches what's live on the tenant.
+// matches what's live on the tenant. Never valid for a singleton - it always exists, so there's
+// nothing to import (findNewLocalFiles already guarantees this is never reached for one via
+// importAllNewFiles, but a direct call is still asserted against for a clear error).
 
 export async function importSingleFile(
   api: Auth0ManagementApiClient,
@@ -141,9 +161,13 @@ export async function importSingleFile(
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<WriteResult> {
+  assert(
+    !entity.isSingleton,
+    `"${entity.name}" is a singleton - it always exists, there's nothing to import.`
+  );
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
   assert(
-    typeof record[entity.identifierField] !== "string",
+    !isExistingRecord(entity, record),
     `"${entity.name}/${baseFileName}.json" already has "${entity.identifierField}" - it's an ` +
       `existing record, so use push to update it, not import.`
   );
@@ -153,13 +177,14 @@ export async function importSingleFile(
     env,
     `${entity.name}/${baseFileName}`
   );
-  const created = await entity.create(api, resolved);
+  // Guaranteed defined - only a singleton lacks create, and that's already ruled out above.
+  const created = await entity.create!(api, resolved);
   const withCreatedSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, created)
     : created;
 
   if (!entity.afterCreate) {
-    const id = withCreatedSecrets[entity.identifierField] as string;
+    const id = withCreatedSecrets[entity.identifierField as string] as string;
     const published = await entity.publishAfterWrite?.(api, id, resolved);
     const filePath = await writeEntityRecord(
       tenantDir,
@@ -171,7 +196,7 @@ export async function importSingleFile(
   }
 
   const withExtras = entity.afterCreate(withCreatedSecrets);
-  const id = withCreatedSecrets[entity.identifierField] as string;
+  const id = withCreatedSecrets[entity.identifierField as string] as string;
   const deployed = await entity.update(api, id, withExtras);
   const withDeployedSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, deployed)

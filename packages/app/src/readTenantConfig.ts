@@ -25,7 +25,7 @@ export function readTenantConfig(tenantDir: string): TenantConfig {
 
 function readFriendlyName(tenantDir: string): string | null {
   try {
-    const content = readFileSync(join(tenantDir, "tenant.json"), "utf-8");
+    const content = readFileSync(join(tenantDir, "settings", "settings.json"), "utf-8");
     const tenant = JSON.parse(content) as { friendly_name?: string };
     return tenant.friendly_name ?? null;
   } catch {

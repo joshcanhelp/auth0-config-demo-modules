@@ -46,10 +46,12 @@ index.ts                composition root - the only file that knows about every 
    - Exports the canonical entity type (e.g. `Client = Management.Client`).
    - Exports `identifierField` (the field that addresses one record, e.g. `"client_id"`) and
      `isSingleton` (`false` for a normal collection resource like clients; `true` for a tenant-wide
-     singleton with no id and no list/create/delete, like branding or attackProtection). **This
-     meaning was never explicitly confirmed by the user** - it's inferred from "whether the entity
-     has an ID or not." Low-risk so far (every entity migrated is unambiguously one or the other);
-     confirm before leaning on it structurally for the first genuinely ambiguous case.
+     singleton with no id and no list/create/delete). Confirmed with the user 2026-12-06 for the
+     first real singleton, `settings` (tenant settings) - `packages/tenant-config`'s
+     `EntityDefinition` mirrors this same flag (see its own doc comments), and every generic
+     command (pull/push/clone/watch) branches on it; `delete` refuses a singleton outright (see
+     `commands/delete.ts` - there's nothing to orphan-scan without a `list()`, and a singleton
+     always exists remotely regardless of local state).
    - Exports `create<Entity>Namespace(client: ManagementApiClient)`, wiring each builder to
      `client.request(...)` and returning the entity's callable methods (e.g.
      `{ get, list, create, update, delete }`).

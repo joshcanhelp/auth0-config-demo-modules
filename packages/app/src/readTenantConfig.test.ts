@@ -55,10 +55,11 @@ describe("readTenantConfig", () => {
     expect(config.customDomains).toEqual([]);
   });
 
-  it("uses friendly_name from tenant.json when present", () => {
+  it("uses friendly_name from settings/settings.json when present", () => {
     writeTenantConfigFile("test.us.auth0.com");
+    mkdirSync(join(testDir, "settings"), { recursive: true });
     writeFileSync(
-      join(testDir, "tenant.json"),
+      join(testDir, "settings", "settings.json"),
       JSON.stringify({ friendly_name: "My Tenant" })
     );
 
@@ -67,7 +68,7 @@ describe("readTenantConfig", () => {
     expect(config.friendlyName).toBe("My Tenant");
   });
 
-  it("falls back to tenantDomain when tenant.json has no friendly_name", () => {
+  it("falls back to tenantDomain when settings/settings.json has no friendly_name", () => {
     writeTenantConfigFile("test.us.auth0.com");
     const config = readTenantConfig(testDir);
 

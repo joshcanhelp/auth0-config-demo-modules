@@ -38,6 +38,14 @@ const fakeActionEntity: EntityDefinition = {
   fileName: (record) => String(record.name),
 };
 
+const fakeSingletonEntity: EntityDefinition = {
+  name: "settings",
+  isSingleton: true,
+  get: async () => ({}),
+  update: async (_api, _id, body) => body,
+  fileName: () => "settings",
+};
+
 describe("cloneSingleFile", () => {
   let sourceDir: string;
   let destDir: string;
@@ -456,5 +464,36 @@ describe("cloneEntity", () => {
     expect(
       await readFile(join(destDir, "actions", "Post Login", "code.js"), "utf-8")
     ).toBe("legacy code");
+  });
+});
+
+describe("cloneSingleFile with a singleton entity", () => {
+  let sourceDir: string;
+  let destDir: string;
+
+  afterEach(async () => {
+    await rm(sourceDir, { recursive: true, force: true });
+    await rm(destDir, { recursive: true, force: true });
+  });
+
+  it("copies the record as-is - there's no identifierField to strip", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "settings"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "settings", "settings.json"),
+      JSON.stringify({ friendly_name: "Apivant" })
+    );
+
+    const { filePath } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeSingletonEntity,
+      "settings"
+    );
+
+    expect(filePath).toBe(join(destDir, "settings", "settings.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ friendly_name: "Apivant" });
   });
 });

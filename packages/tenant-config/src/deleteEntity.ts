@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
 import {
@@ -26,18 +27,27 @@ export interface RemoteDeletionPlan {
 // Diffs a tenant's live records against what's local - the mirror image of pullEntity's own
 // remote-vs-local diff. pullEntity's staleFiles are local files with no live record (handled by
 // confirmAndRemoveMissingRecord); this is the other direction, live records with no local file.
+// Never meaningful for a singleton - there's no "list" of records to diff against (it's always
+// exactly one, always live) - delete.ts filters singleton entities out of --all/the interactive
+// "all" sweep before this is ever called, and refuses an explicit --entity naming one; this assert
+// is a second line of defense, not the primary one.
 export async function planRemoteDeletion(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<RemoteDeletionPlan> {
-  const records = await entity.list(api);
+  assert(
+    !entity.isSingleton,
+    `"${entity.name}" is a singleton - there are no orphaned records to scan for.`
+  );
+  const records = await entity.list!(api);
+  const identifierField = entity.identifierField as string;
   const localIds = await localRecordsById(tenantDir, entity);
 
   const orphanedRemoteRecords: OrphanedRemoteRecord[] = [];
   const remoteIds = new Set<string>();
   for (const record of records) {
-    const id = record[entity.identifierField];
+    const id = record[identifierField];
     if (typeof id !== "string") continue;
     remoteIds.add(id);
     if (!localIds.has(id)) {
@@ -55,7 +65,9 @@ export async function planRemoteDeletion(
 // Deletes every given remote record, one at a time - not in parallel, since each is its own
 // irreversible side effect, same reasoning as importAllNewFiles. A 404 (already gone - e.g.
 // deleted by someone else between planning this and running it) is swallowed rather than erroring
-// the rest of the batch, same as pushEntity's staleFiles handling of a vanished record.
+// the rest of the batch, same as pushEntity's staleFiles handling of a vanished record. `records`
+// only ever comes from planRemoteDeletion, which already refuses a singleton - entity.delete is
+// guaranteed defined here for the same reason.
 export async function deleteRemoteRecords(
   api: Auth0ManagementApiClient,
   entity: EntityDefinition,
@@ -64,7 +76,7 @@ export async function deleteRemoteRecords(
   const deletedIds: string[] = [];
   for (const { id } of records) {
     try {
-      await entity.delete(api, id);
+      await entity.delete!(api, id);
     } catch (err) {
       if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
     }
@@ -76,7 +88,9 @@ export async function deleteRemoteRecords(
 // Deletes the one record a local file represents, both remotely and locally. A local file with no
 // identifierField yet (never pushed) has nothing to delete remotely, so only its local file is
 // removed. A 404 on the remote delete (already gone) is swallowed rather than blocking the local
-// removal that was actually asked for.
+// removal that was actually asked for. A singleton has no identifierField and nothing remote that
+// can ever be deleted (tenant settings always exists) - this always takes that same "local file
+// only" path for one, deliberately, not by coincidence of a missing identifierField.
 export async function deleteSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -84,10 +98,10 @@ export async function deleteSingleFile(
   baseFileName: string
 ): Promise<void> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
-  const id = record[entity.identifierField];
+  const id = entity.isSingleton ? undefined : record[entity.identifierField as string];
   if (typeof id === "string") {
     try {
-      await entity.delete(api, id);
+      await entity.delete!(api, id);
     } catch (err) {
       if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
     }

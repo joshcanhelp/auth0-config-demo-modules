@@ -60,12 +60,15 @@ export async function writeEntityRecord(
 
 // Which local file (if any) already represents each remote id, keyed by identifierField - built
 // once up front so a bulk pull can keep every existing record at its current filename (see
-// writeEntityRecord above) instead of re-deriving it from the freshly pulled content.
+// writeEntityRecord above) instead of re-deriving it from the freshly pulled content. A singleton
+// has no identifierField (and callers never need an id-to-filename map for one - there's only ever
+// one file), so this just returns empty rather than ever being meaningfully called for one.
 export async function localRecordsById(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<Map<string, string>> {
   const byId = new Map<string, string>();
+  if (!entity.identifierField) return byId;
 
   for (const baseFileName of await localFileNames(tenantDir, entity)) {
     let record: Record<string, unknown>;

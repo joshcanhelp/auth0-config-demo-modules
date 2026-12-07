@@ -142,9 +142,11 @@ export async function cloneSingleFile(
   baseFileName: string
 ): Promise<ClonedFile> {
   const record = await readCloneSourceRecord(sourceTenantDir, entity, baseFileName);
+  // A singleton has no identifierField to strip - it always exists on any tenant, source and
+  // destination alike, so there's no "tenant-specific id" to worry about carrying over.
   const withoutIdentifier = stripFields(
     record,
-    [entity.identifierField],
+    entity.identifierField ? [entity.identifierField] : [],
     "clone",
     "tenant-specific - cloning into a new tenant"
   );

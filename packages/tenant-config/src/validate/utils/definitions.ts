@@ -25,7 +25,7 @@ export const ENTITY_DEFINITIONS: {
   { entity: "pages", definitions: ERROR_PAGE_TEMPLATE_DEFINITIONS },
   { entity: "event-streams", definitions: EVENT_STREAM_DEFINITIONS },
   { entity: "resource-servers", definitions: RESOURCE_SERVER_DEFINITIONS },
-  { entity: "tenant-settings", definitions: TENANT_SETTINGS_DEFINITIONS },
+  { entity: "settings", definitions: TENANT_SETTINGS_DEFINITIONS },
 ];
 
 export const ALL_DEFINITIONS: Record<string, ValidationDefinition> = Object.assign(

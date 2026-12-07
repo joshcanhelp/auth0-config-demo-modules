@@ -7,6 +7,7 @@ import type { ManagementApiClient, ManagementApiClientOptions } from "./api-clie
 import { createClientsNamespace } from "./clients/index.js";
 import { createActionModulesNamespace } from "./actions-modules/index.js";
 import { createActionsNamespace } from "./actions/index.js";
+import { createSettingsNamespace } from "./settings/index.js";
 
 export { ManagementApiError } from "./api-client.js";
 export type {
@@ -27,5 +28,6 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     clients: createClientsNamespace(core, options.scopes),
     actionModules: createActionModulesNamespace(core, options.scopes),
     actions: createActionsNamespace(core, options.scopes),
+    settings: createSettingsNamespace(core, options.scopes),
   };
 }

@@ -52,7 +52,7 @@ const SUPPORTED_ENTITIES = [
   "event-streams",
   "pages",
   "resource-servers",
-  "tenant-settings",
+  "settings",
 ] as const;
 type SupportedEntity = (typeof SUPPORTED_ENTITIES)[number];
 
@@ -80,10 +80,6 @@ function entityDirPath(tenantDir: string, entity: SupportedEntity): string {
 }
 
 function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
-  if (entity === "tenant-settings") {
-    return existsSync(join(tenantDir, "tenant.json")) ? ["tenant.json"] : [];
-  }
-
   const dir = entityDirPath(tenantDir, entity);
   if (!existsSync(dir)) return [];
 
@@ -238,8 +234,10 @@ async function loadAndValidate(
     return validateResourceServers(resourceServers, tenantTag);
   }
 
-  if (entity === "tenant-settings") {
-    const tenant = JSON.parse(readFileSync(join(tenantDir, "tenant.json"), "utf-8"));
+  if (entity === "settings") {
+    const tenant = JSON.parse(
+      readFileSync(join(entityDirPath(tenantDir, entity), files[0]), "utf-8")
+    );
     console.log("Validating tenant settings...");
     return validateTenantSettings(tenant, tenantTag);
   }

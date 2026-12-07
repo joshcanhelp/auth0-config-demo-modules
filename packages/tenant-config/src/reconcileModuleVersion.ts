@@ -104,7 +104,7 @@ export async function reconcileActionModuleVersion(
       actionsEntity,
       baseFileName
     );
-    await api.actions.deploy(record[actionsEntity.identifierField] as string);
+    await api.actions.deploy(record[actionsEntity.identifierField!] as string);
     updatedFiles.push(filePath);
   }
 
@@ -191,7 +191,7 @@ export async function reconcileActionModuleDeletion(
       actionsEntity,
       baseFileName
     );
-    await api.actions.deploy(record[actionsEntity.identifierField] as string);
+    await api.actions.deploy(record[actionsEntity.identifierField!] as string);
     updatedFiles.push(filePath);
   }
 

@@ -13,16 +13,28 @@ import {
 // the tenant) is never removed here, only collected into staleFiles - same split as pushEntity,
 // and for the same reason: this module stays prompt-free, so it's the caller's call whether/how
 // to confirm deleting those.
+//
+// A singleton (identifierField/list both absent) always exists, so none of the id-matching/stale-
+// file logic applies - there's exactly one record, exactly one file, and it's never "stale".
 export async function pullEntity(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<{ pulled: string[]; staleFiles: string[] }> {
-  const records = await entity.list(api);
+  if (entity.isSingleton) {
+    const record = await entity.get(api, "");
+    return {
+      pulled: [await writeEntityRecord(tenantDir, entity, record)],
+      staleFiles: [],
+    };
+  }
+
+  const records = await entity.list!(api);
+  const identifierField = entity.identifierField as string;
   const existingBaseFileNames = await localRecordsById(tenantDir, entity);
   const pulled: string[] = [];
   for (const record of records) {
-    const id = record[entity.identifierField];
+    const id = record[identifierField];
     const previousBaseFileName =
       typeof id === "string" ? existingBaseFileNames.get(id) : undefined;
     pulled.push(await writeEntityRecord(tenantDir, entity, record, previousBaseFileName));
@@ -30,14 +42,14 @@ export async function pullEntity(
 
   const remoteIds = new Set(
     records
-      .map((record) => record[entity.identifierField])
+      .map((record) => record[identifierField])
       .filter((id): id is string => typeof id === "string")
   );
 
   const staleFiles: string[] = [];
   for (const baseFileName of await localFileNames(tenantDir, entity)) {
     const record = await readEntityRecord(tenantDir, entity, baseFileName);
-    const id = record[entity.identifierField];
+    const id = record[identifierField];
     if (typeof id === "string" && !remoteIds.has(id)) {
       staleFiles.push(baseFileName);
     }
@@ -49,14 +61,20 @@ export async function pullEntity(
 // Re-fetches just the one record a local file already represents, identified by whatever that
 // file currently has saved under the entity's identifierField - then overwrites it in place.
 // Stays at the same filename regardless of what the record's own content (e.g. name) now says.
+// For a singleton, there's no identifier to look up by - it's always the same one record.
 export async function pullSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<string> {
+  if (entity.isSingleton) {
+    const record = await entity.get(api, "");
+    return writeEntityRecord(tenantDir, entity, record, baseFileName);
+  }
+
   const existing = await readEntityRecord(tenantDir, entity, baseFileName);
-  const id = existing[entity.identifierField];
+  const id = existing[entity.identifierField as string];
   assert(
     typeof id === "string",
     `"${tenantDir}/${entity.name}/${baseFileName}.json" is missing "${entity.identifierField}"`

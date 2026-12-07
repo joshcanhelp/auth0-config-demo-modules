@@ -17,7 +17,7 @@ import {
   readEntityRecord,
 } from "../localEntityFiles.js";
 import { pullEntity, pullSingleFile } from "../pullEntity.js";
-import { importSingleFile, pushSingleFile } from "../pushEntity.js";
+import { importSingleFile, isExistingRecord, pushSingleFile } from "../pushEntity.js";
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
 import { recordsAreEqual } from "../sortKeysDeep.js";
 import { LEVEL_COLOR } from "../validate/utils/levels.js";
@@ -295,7 +295,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     }
 
     try {
-      if (typeof record[entity.identifierField] !== "string") {
+      if (!isExistingRecord(entity, record)) {
         markSelfWrite(key);
         const { filePath, published } = await importSingleFile(
           api,

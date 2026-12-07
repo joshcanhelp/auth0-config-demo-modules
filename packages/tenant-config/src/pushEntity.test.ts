@@ -458,3 +458,69 @@ describe("importAllNewFiles", () => {
     expect(existing).toEqual({ client_id: "abc123", name: "Existing App" });
   });
 });
+
+describe("singleton entities", () => {
+  let dir: string;
+
+  const fakeSingletonEntity: EntityDefinition = {
+    name: "settings",
+    isSingleton: true,
+    get: async () => ({}),
+    update: async (_api, _id, body) => ({ ...body, updated: true }),
+    fileName: () => "settings",
+  };
+
+  async function writeSettingsFile(
+    testDir: string,
+    record: Record<string, unknown>
+  ): Promise<void> {
+    await mkdir(join(testDir, "settings"), { recursive: true });
+    await writeFile(join(testDir, "settings", "settings.json"), JSON.stringify(record));
+  }
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("pushSingleFile updates a singleton with no identifierField check at all", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeSettingsFile(dir, { friendly_name: "Apivant" });
+
+    const { filePath } = await pushSingleFile(
+      fakeApi,
+      dir,
+      fakeSingletonEntity,
+      "settings"
+    );
+
+    expect(filePath).toBe(join(dir, "settings", "settings.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ friendly_name: "Apivant", updated: true });
+  });
+
+  it("pushEntity treats a singleton's one file as existing, never as a new file to import", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeSettingsFile(dir, { friendly_name: "Apivant" });
+
+    const result = await pushEntity(fakeApi, dir, fakeSingletonEntity);
+
+    expect(result.pushed).toEqual([join(dir, "settings", "settings.json")]);
+    expect(result.newFiles).toEqual([]);
+  });
+
+  it("findNewLocalFiles always returns empty for a singleton", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeSettingsFile(dir, { friendly_name: "Apivant" });
+
+    expect(await findNewLocalFiles(dir, fakeSingletonEntity)).toEqual([]);
+  });
+
+  it("importSingleFile refuses to run on a singleton", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeSettingsFile(dir, { friendly_name: "Apivant" });
+
+    await expect(
+      importSingleFile(fakeApi, dir, fakeSingletonEntity, "settings")
+    ).rejects.toThrow(/singleton.*nothing to import/);
+  });
+});

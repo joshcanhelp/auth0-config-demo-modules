@@ -23,6 +23,14 @@ const fakeEntity: EntityDefinition = {
 
 const fakeApi = {} as Auth0ManagementApiClient;
 
+const fakeSingletonEntity: EntityDefinition = {
+  name: "settings",
+  isSingleton: true,
+  get: async () => ({ friendly_name: "Apivant" }),
+  update: async (_api, _id, body) => body,
+  fileName: () => "settings",
+};
+
 describe("pullEntity", () => {
   let dir: string;
 
@@ -91,6 +99,19 @@ describe("pullEntity", () => {
     );
     expect(written).toEqual({ client_id: "abc123", name: "My App" });
   });
+
+  it("writes a singleton straight to its one fixed file, with no staleFiles logic at all", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+
+    const result = await pullEntity(fakeApi, dir, fakeSingletonEntity);
+
+    expect(result.pulled).toEqual([join(dir, "settings", "settings.json")]);
+    expect(result.staleFiles).toEqual([]);
+    const written = JSON.parse(
+      await readFile(join(dir, "settings", "settings.json"), "utf-8")
+    );
+    expect(written).toEqual({ friendly_name: "Apivant" });
+  });
 });
 
 describe("pullSingleFile", () => {
@@ -141,5 +162,20 @@ describe("pullSingleFile", () => {
     await expect(pullSingleFile(fakeApi, dir, fakeEntity, "My App")).rejects.toThrow(
       /missing "client_id"/
     );
+  });
+
+  it("re-fetches a singleton with no identifier check at all", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    await mkdir(join(dir, "settings"), { recursive: true });
+    await writeFile(
+      join(dir, "settings", "settings.json"),
+      JSON.stringify({ friendly_name: "Stale Name" })
+    );
+
+    const filePath = await pullSingleFile(fakeApi, dir, fakeSingletonEntity, "settings");
+
+    expect(filePath).toBe(join(dir, "settings", "settings.json"));
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ friendly_name: "Apivant" });
   });
 });

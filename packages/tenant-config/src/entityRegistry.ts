@@ -15,6 +15,7 @@ import type {
   CreateActionParams,
   UpdateActionParams,
 } from "auth0-config-demo-modules/packages/core/src/management-api/actions/index.js";
+import type { UpdateSettingsParams } from "auth0-config-demo-modules/packages/core/src/management-api/settings/index.js";
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
@@ -27,22 +28,34 @@ export interface EntityDefinition {
   // Matches both the --entity flag value and the tenant directory name this entity's files live
   // under (e.g. tenants/<tenant>/clients/*.json).
   name: string;
-  list(api: Auth0ManagementApiClient): Promise<Record<string, unknown>[]>;
+  // Optional: true for a tenant-wide singleton with no id and no list/create/delete, just a
+  // get/update pair against one fixed resource (e.g. "settings" - tenant settings). Required
+  // unless isSingleton is true - list/create/delete/identifierField below are all meaningless for
+  // one and are never called by pull/push/delete/clone/watch when it's set. get/update still get
+  // called the same way as any other entity (see each's own signature below) - a singleton's own
+  // closures simply ignore the id argument they're still passed, rather than every generic call
+  // site needing two different call shapes.
+  isSingleton?: boolean;
+  list?(api: Auth0ManagementApiClient): Promise<Record<string, unknown>[]>;
   get(api: Auth0ManagementApiClient, id: string): Promise<Record<string, unknown>>;
   // Creates a brand-new record (a local file with no identifierField yet) - what `import` uses.
-  create(
+  // Never called for a singleton - it always exists, there's nothing to import.
+  create?(
     api: Auth0ManagementApiClient,
     body: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
-  // Updates a record that already has an identifierField - what a regular `push` uses.
+  // Updates a record that already has an identifierField - what a regular `push` uses. For a
+  // singleton, every local record is treated as "already existing" (see pushEntity.ts's
+  // isExistingRecord), so this is the only write path ever used.
   update(
     api: Auth0ManagementApiClient,
     id: string,
     body: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
-  // Permanently removes a record from the tenant - what `delete` uses. Every entity module has
-  // its own delete already at the management-api layer, so this is never optional here.
-  delete(api: Auth0ManagementApiClient, id: string): Promise<void>;
+  // Permanently removes a record from the tenant - what `delete` uses. Every non-singleton entity
+  // module has its own delete already at the management-api layer, so this is only optional for a
+  // singleton (delete doesn't apply to one - see delete.ts).
+  delete?(api: Auth0ManagementApiClient, id: string): Promise<void>;
   // Optional: given a record immediately after `create`, returns it with any additional
   // local-only logic applied (e.g. patching a client's callback/logout/origin URLs based on its
   // app_type). `import` redeploys the result via `update` whenever this is defined, so no entity
@@ -50,8 +63,8 @@ export interface EntityDefinition {
   afterCreate?(record: Record<string, unknown>): Record<string, unknown>;
   // The field on a record that addresses it for a single `get`/`update` - also what --file pull
   // and push read back out of the file already on disk, and what `import` checks for to decide
-  // whether a local file is new.
-  identifierField: string;
+  // whether a local file is new. Only optional for a singleton, which has no identifier at all.
+  identifierField?: string;
   // Optional: names a field (e.g. "code" for actions/action-modules) whose value is real inline
   // source from the Management API, but lives on disk as a relative path to a sidecar file
   // instead of inline - see localEntityFiles.ts's writeEntityRecord/readEntityRecord for where
@@ -159,6 +172,15 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     codeField: "code",
     hasSecrets: true,
     fileName: (record) => String(record.name),
+  },
+  {
+    name: "settings",
+    isSingleton: true,
+    get: (api) => api.settings.get(),
+    update: (api, _id, body) => api.settings.update(body as UpdateSettingsParams),
+    // Always the same file - there's only ever one record, and no record field to derive a name
+    // from (unlike clients/actions/action-modules, which use their own `name`).
+    fileName: () => "settings",
   },
 ];
 
