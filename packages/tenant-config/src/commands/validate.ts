@@ -11,7 +11,9 @@ export function registerValidateCommand(program: Command): void {
     .option("--tenant <name>", "tenant directory name (skips interactive selection)")
     .option(
       "--tenant-tag <tag>",
-      "tag used to scope environment-specific checks, e.g. prod, dev"
+      "tag used to scope environment-specific checks: dev/stage/prod " +
+        "(or development/staging/production). Defaults to the tenant's own " +
+        "\"tenant_tag\" in .auth0vant.json if omitted."
     )
     .option("--entity <name...>", "limit validation to one or more entity types")
     .option(

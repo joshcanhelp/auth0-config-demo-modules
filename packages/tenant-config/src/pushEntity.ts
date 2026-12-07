@@ -54,7 +54,9 @@ export function isExistingRecord(
 // keyword placeholder (see keywordPlaceholders.ts) is resolved from this tenant's own .env right
 // before the update call, and whatever the API hands back is re-masked before it's written to
 // disk - so a real secret value is only ever in memory, never in the local file or in process.env
-// beyond what loadTenantEnvFile already put there.
+// beyond what loadTenantEnvFile already put there. entity.beforeUpdate, when defined, gets one
+// more look at the resolved record right before the update call itself - the local file written
+// back afterward still reflects whatever the API actually returned, not this transformed body.
 export async function pushSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -69,7 +71,8 @@ export async function pushSingleFile(
     env,
     `${entity.name}/${baseFileName}`
   );
-  const updated = await entity.update(api, id, resolved);
+  const toUpdate = entity.beforeUpdate ? entity.beforeUpdate(tenantDir, resolved) : resolved;
+  const updated = await entity.update(api, id, toUpdate);
   const published = await entity.publishAfterWrite?.(api, id, resolved);
   const withSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, updated)

@@ -62,3 +62,23 @@ A missing `validate` key (or missing file entirely) means nothing is skipped. In
 non-object `validate` value, or an unrecognized code/key logs a warning and is otherwise ignored
 rather than failing the run. When any findings are skipped, `runValidate.ts` reports the count in
 its summary output.
+
+## Tenant tag
+
+Some checks are scoped to an environment (see `tenantTag === "dev"` in the client/tenant-settings
+handlers) via a `TenantTag` of `"dev"`, `"stage"`, or `"prod"`. This can be set two ways, and
+`--tenant-tag` wins when both are present:
+
+- `--tenant-tag <tag>` on the CLI.
+- A `tenant_tag` key in the tenant's own `.auth0vant.json` (not the shared one), so the usual case
+  doesn't need the flag repeated on every run:
+
+  ```json
+  {
+    "tenant_tag": "staging"
+  }
+  ```
+
+Either source accepts the short form (`dev`/`stage`/`prod`) or the longer, more readable form
+(`development`/`staging`/`production`) - see `utils/tenantTag.ts`'s `normalizeTenantTag`. An
+unrecognized value from either source logs a warning and is treated as not set.

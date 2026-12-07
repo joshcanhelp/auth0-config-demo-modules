@@ -13,16 +13,28 @@ describe("buildUpdateSettingsRequest", () => {
     expect(request.body).toEqual({ sandbox_version: "22" });
   });
 
-  it("passes session/idle lifetime fields through unchanged, in hours", () => {
+  it("passes session/idle lifetime fields through unchanged, in minutes", () => {
     const request = buildUpdateSettingsRequest({
-      session_lifetime: 8760,
-      idle_session_lifetime: 0.0333,
+      session_lifetime_in_minutes: 525600,
+      idle_session_lifetime_in_minutes: 2,
     });
 
     expect(request.body).toEqual({
-      session_lifetime: 8760,
-      idle_session_lifetime: 0.0333,
+      session_lifetime_in_minutes: 525600,
+      idle_session_lifetime_in_minutes: 2,
     });
+  });
+
+  it("strips flags Auth0 doesn't accept on write, keeping the allowed ones", () => {
+    const request = buildUpdateSettingsRequest({
+      flags: {
+        enable_sso: true,
+        disable_impersonation: true,
+        allow_changing_enable_sso: true,
+      },
+    });
+
+    expect(request.body).toEqual({ flags: { enable_sso: true } });
   });
 
   it("builds a PATCH to /tenants/settings", () => {

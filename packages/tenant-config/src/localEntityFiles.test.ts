@@ -128,7 +128,7 @@ describe("readEntityRecord", () => {
     });
   });
 
-  it("resolves codeField's relative path into real inline source, read literally rather than recomputed", async () => {
+  it("resolves codeField's relative path into real inline source", async () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
     await mkdir(join(dir, "actions", "My Action"), { recursive: true });
     await writeFile(
@@ -147,6 +147,30 @@ describe("readEntityRecord", () => {
     expect(await readEntityRecord(dir, fakeActionEntity, "My Action")).toEqual({
       id: "abc123",
       name: "My Action",
+      code: "module.exports = () => {};",
+    });
+  });
+
+  it("derives code.js's path from the record's current directory, not the stored (possibly stale) path", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "actions", "Renamed Action"), { recursive: true });
+    await writeFile(
+      join(dir, "actions", "Renamed Action", "metadata.json"),
+      JSON.stringify({
+        id: "abc123",
+        name: "Renamed Action",
+        // Stale: still points at the directory's name before someone renamed it by hand.
+        code: "./actions/Old Action Name/code.js",
+      })
+    );
+    await writeFile(
+      join(dir, "actions", "Renamed Action", "code.js"),
+      "module.exports = () => {};"
+    );
+
+    expect(await readEntityRecord(dir, fakeActionEntity, "Renamed Action")).toEqual({
+      id: "abc123",
+      name: "Renamed Action",
       code: "module.exports = () => {};",
     });
   });

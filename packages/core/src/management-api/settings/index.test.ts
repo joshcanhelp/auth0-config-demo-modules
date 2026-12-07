@@ -15,8 +15,8 @@ const rawSettings = {
 
 const strippedSettings = {
   friendly_name: "Apivant",
-  session_lifetime: 8760,
-  idle_session_lifetime: 0.0333,
+  session_lifetime_in_minutes: 525600,
+  idle_session_lifetime_in_minutes: 2,
   sandbox_version: "22",
   sandbox_versions_available: ["18", "20", "22"],
 };
@@ -26,7 +26,7 @@ function createFakeClient(response: unknown): ManagementApiClient {
 }
 
 describe("createSettingsNamespace", () => {
-  it("strips error_page/guardian_mfa_page/change_password from get(), but keeps every other field", async () => {
+  it("strips error_page/guardian_mfa_page/change_password and converts lifetime fields to minutes on get()", async () => {
     const settings = createSettingsNamespace(createFakeClient(rawSettings));
 
     const result = await settings.get();

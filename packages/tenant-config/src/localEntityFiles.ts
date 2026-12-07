@@ -34,9 +34,9 @@ function metadataFilePath(
 // API's real inline source - too large and too code-like to want reviewing as a JSON string. It's
 // written out to a sidecar code.js next to metadata.json instead (same directory - see
 // metadataFilePath above), with the JSON holding a tenantDir-relative path in its place
-// (./<entity.name>/<baseFileName>/code.js) - this exact string format is unchanged from before,
-// so `validate`'s existing code-path resolution needs no changes, only where the metadata file
-// that contains it now lives.
+// (./<entity.name>/<baseFileName>/code.js) purely for human readability (git diffs, etc.) - nothing
+// reads that string back to find the sidecar (see readEntityRecord), since it can't be kept in
+// sync with a directory someone renamed by hand outside this tool.
 export async function writeEntityRecord(
   tenantDir: string,
   entity: EntityDefinition,
@@ -87,9 +87,12 @@ export async function localRecordsById(
   return byId;
 }
 
-// Resolves entity.codeField back to real inline source before returning, when set - whatever
-// relative path is actually written in the file (read literally rather than recomputed, same as
-// `validate`'s existing code-path resolution), not assumed from baseFileName. Every caller (push,
+// Resolves entity.codeField back to real inline source before returning, when set - derived from
+// entity.name/baseFileName (the same inputs metadataFilePath/writeEntityRecord use), not read from
+// the field's own stored string. The stored path is only ever written for human readability (git
+// diffs, etc.); trusting it literally here would break the moment someone renames the record's
+// directory by hand (e.g. `mv`) without it going through writeEntityRecord first, since nothing
+// else keeps that string in sync with the directory it's actually sitting in. Every caller (push,
 // import, pull's existing-file check) gets a record ready to send straight to the Management API,
 // never needing to know the code field was ever anything but a plain string.
 export async function readEntityRecord(
@@ -101,7 +104,7 @@ export async function readEntityRecord(
   const record = JSON.parse(await readFile(filePath, "utf-8")) as Record<string, unknown>;
 
   if (entity.codeField && typeof record[entity.codeField] === "string") {
-    const codePath = join(tenantDir, record[entity.codeField] as string);
+    const codePath = join(tenantDir, entity.name, baseFileName, "code.js");
     record[entity.codeField] = await readFile(codePath, "utf-8");
   }
 

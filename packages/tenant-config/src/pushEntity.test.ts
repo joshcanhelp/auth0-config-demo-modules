@@ -151,6 +151,26 @@ describe("pushSingleFile", () => {
     });
   });
 
+  it("passes the record through entity.beforeUpdate before calling update, with tenantDir", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+
+    const calls: unknown[] = [];
+    const entityWithBeforeUpdate: EntityDefinition = {
+      ...fakeEntity,
+      beforeUpdate: (tenantDir, record) => {
+        calls.push(tenantDir);
+        return { ...record, name: "Transformed" };
+      },
+    };
+
+    const { filePath } = await pushSingleFile(fakeApi, dir, entityWithBeforeUpdate, "My App");
+
+    expect(calls).toEqual([dir]);
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({ client_id: "abc123", name: "Transformed", updated: true });
+  });
+
   it("calls entity.publishAfterWrite with the updated record's id and resolved local content, when defined", async () => {
     dir = await mkdtemp(join(tmpdir(), "push-test-"));
     await writeLocalFile(dir, "My Module", {

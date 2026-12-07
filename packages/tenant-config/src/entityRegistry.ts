@@ -17,6 +17,7 @@ import type {
 } from "auth0-config-demo-modules/packages/core/src/management-api/actions/index.js";
 import type { UpdateSettingsParams } from "auth0-config-demo-modules/packages/core/src/management-api/settings/index.js";
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
+import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
 export type Auth0ManagementApiClient = ReturnType<typeof createManagementApiClient>;
@@ -56,6 +57,14 @@ export interface EntityDefinition {
   // module has its own delete already at the management-api layer, so this is only optional for a
   // singleton (delete doesn't apply to one - see delete.ts).
   delete?(api: Auth0ManagementApiClient, id: string): Promise<void>;
+  // Optional: a last-second transform of the record right before `update` is called with it, for
+  // a push only (never create/import) - lets an entity apply tenant-local config (e.g.
+  // .auth0vant.json, see settingsFlagsConfig.ts) without every entity's update() needing a
+  // tenantDir parameter it would otherwise never use.
+  beforeUpdate?(
+    tenantDir: string,
+    record: Record<string, unknown>
+  ): Record<string, unknown>;
   // Optional: given a record immediately after `create`, returns it with any additional
   // local-only logic applied (e.g. patching a client's callback/logout/origin URLs based on its
   // app_type). `import` redeploys the result via `update` whenever this is defined, so no entity
@@ -178,6 +187,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     isSingleton: true,
     get: (api) => api.settings.get(),
     update: (api, _id, body) => api.settings.update(body as UpdateSettingsParams),
+    beforeUpdate: (tenantDir, record) => removeTenantUnwritableFlags(tenantDir, record),
     // Always the same file - there's only ever one record, and no record field to derive a name
     // from (unlike clients/actions/action-modules, which use their own `name`).
     fileName: () => "settings",

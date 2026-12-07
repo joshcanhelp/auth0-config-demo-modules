@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Management } from "auth0";
 import chalk from "chalk";
 import {
@@ -8,7 +8,7 @@ import {
   type PromptSession,
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import { TENANT_CONFIG_FILENAME } from "../tenantConfigFile.js";
+import { loadTenantConfigFile, TENANT_CONFIG_FILENAME } from "../tenantConfigFile.js";
 import {
   validateActionModules,
   validateActions,
@@ -29,7 +29,7 @@ import { buildCsvReport, resolveCsvPath } from "./utils/csvReport.js";
 import { ENTITY_DEFINITIONS } from "./utils/definitions.js";
 import { LEVEL_COLOR, LEVEL_ORDER } from "./utils/levels.js";
 import { isFindingSkipped, loadSkipConfig } from "./utils/skipConfig.js";
-import { TENANT_TAGS, type TenantTag } from "./utils/tenantTag.js";
+import { normalizeTenantTag, type TenantTag } from "./utils/tenantTag.js";
 import type { Finding, FindingLevel, ValidationDefinition } from "./utils/types.js";
 
 export interface ValidateOptions {
@@ -130,8 +130,14 @@ async function loadAndValidate(
       const item = JSON.parse(
         readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8")
       );
+      // f is "<dirname>/metadata.json" - derive code.js from that same (current) directory rather
+      // than trusting item.code's own stored path, which can't track a directory someone renamed
+      // by hand outside this tool (see localEntityFiles.ts's readEntityRecord for the same fix).
       if (typeof item.code === "string" && item.code.startsWith("./")) {
-        item.code = readFileSync(join(tenantDir, item.code), "utf-8");
+        item.code = readFileSync(
+          join(entityDirPath(tenantDir, entity), dirname(f), "code.js"),
+          "utf-8"
+        );
       }
       return item;
     });
@@ -264,13 +270,15 @@ export async function runValidate(
   options: ValidateOptions,
   prompts: PromptSession
 ): Promise<void> {
+  let cliTenantTag: TenantTag | undefined;
   if (options.tenantTag !== undefined) {
+    cliTenantTag = normalizeTenantTag(options.tenantTag);
     assert(
-      (TENANT_TAGS as readonly string[]).includes(options.tenantTag),
-      `Invalid --tenant-tag "${options.tenantTag}". Valid options: ${TENANT_TAGS.join(", ")}`
+      cliTenantTag !== undefined,
+      `Invalid --tenant-tag "${options.tenantTag}". Valid options: dev, stage, prod ` +
+        `(or development, staging, production).`
     );
   }
-  const tenantTag = options.tenantTag as TenantTag | undefined;
 
   if (options.csv !== undefined) {
     assert(
@@ -295,6 +303,21 @@ export async function runValidate(
   if (csvPath !== null) {
     assert(!existsSync(csvPath), `CSV output file "${csvPath}" already exists.`);
   }
+
+  // --tenant-tag wins when both are present; a tenant's own .auth0vant.json is the fallback so
+  // environment-specific checks are scoped correctly without having to pass the flag every time.
+  const configTenantTagRaw = loadTenantConfigFile(tenantDir, tenantsRoot).tenant_tag;
+  let configTenantTag: TenantTag | undefined;
+  if (typeof configTenantTagRaw === "string") {
+    configTenantTag = normalizeTenantTag(configTenantTagRaw);
+    if (configTenantTag === undefined) {
+      console.warn(
+        `Warning: ${TENANT_CONFIG_FILENAME}'s "tenant_tag" value "${configTenantTagRaw}" is not ` +
+          `recognized. Expected dev, stage, prod (or development, staging, production).`
+      );
+    }
+  }
+  const tenantTag = cliTenantTag ?? configTenantTag;
 
   const skipConfig = loadSkipConfig(tenantDir, tenantsRoot);
 

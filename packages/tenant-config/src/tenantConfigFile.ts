@@ -16,6 +16,16 @@ export interface TenantValidateConfig {
   skipHardcodedVariable?: string[];
 }
 
+// The "push" key's shape - nested one level further by entity name (only "settings" exists
+// today) rather than a flat push-wide key, since a future entity needing its own tenant-specific
+// write-time override shouldn't have to pick a name that can't collide with "settings"'s own. See
+// settingsFlagsConfig.ts for how "settings.unwritableFlags" is actually used.
+export interface TenantPushConfig {
+  settings?: {
+    unwritableFlags?: string[];
+  };
+}
+
 // The known top-level keys of a tenant's (merged, shared + tenant-specific) .auth0vant.json -
 // not an exhaustive closed shape, since any command can land its own key here (see
 // loadTenantConfigFile below), hence the index signature for anything not listed explicitly.
@@ -23,7 +33,12 @@ export interface TenantConfigFile {
   // This tenant's live Auth0 domain - see resolveTenantDomain.ts for why resource-servers/*.json
   // is actually checked first, with this as a fallback.
   domain?: string;
+  // Environment this tenant represents (dev/stage/prod, or the longer development/staging/
+  // production form - see validate/utils/tenantTag.ts's normalizeTenantTag). Read by `validate` to
+  // scope environment-specific checks when --tenant-tag isn't passed on the CLI; see runValidate.ts.
+  tenant_tag?: string;
   validate?: TenantValidateConfig;
+  push?: TenantPushConfig;
   [key: string]: unknown;
 }
 

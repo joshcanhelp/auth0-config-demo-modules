@@ -63,7 +63,8 @@ entities themselves: a `.auth0vant.json` file, read from both `tenants/<tenant>/
 (the shared one, for every tenant) and merged - tenant keys override the shared file's matching
 keys, one level deep, so (for example) a tenant can override just one sub-key of `validate` without
 losing the shared file's other settings. Any command can land its own top-level key in this same
-file; `validate`'s `skipCodes`/`skipInstances` (below) is the only one that exists today.
+file; `validate`'s `skipCodes`/`skipInstances` and `push`'s `settings.unwritableFlags` (both below)
+are the only ones that exist today.
 
 ## `validate`
 
@@ -207,6 +208,22 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
   not implemented - `push` throws clearly if either is passed. Deleting records now lives in its
   own `delete` command instead (below), gated behind its own tenant type rather than a flag on a
   `PUSH` tenant.
+
+`.auth0vant.json`'s `push.settings.unwritableFlags` lists tenant flags that Auth0 rejects on write
+for this specific tenant only (not the universal, schema-level restrictions already filtered in
+`removeUnwritableTenantFlags` - see `packages/core/src/management-api/settings/flags.ts`), so
+they shouldn't be hardcoded for every tenant. Each one is stripped from `flags` right before a
+settings push (`entityRegistry.ts`'s `beforeUpdate`, `settingsFlagsConfig.ts`).
+
+```json
+{
+  "push": {
+    "settings": {
+      "unwritableFlags": ["enforce_client_authentication_on_passwordless_start"]
+    }
+  }
+}
+```
 
 ## `report`
 
