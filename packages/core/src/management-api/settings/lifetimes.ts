@@ -29,7 +29,9 @@ export function convertLifetimesToMinutes(
   for (const field of HOUR_FIELDS) {
     if (field in result && typeof result[field] === "number") {
       const minutesField = `${field}_in_minutes`;
-      debugLog(`[${context}] converting "${field}" to "${minutesField}" - stored at rest in minutes`);
+      debugLog(
+        `[${context}] converting "${field}" to "${minutesField}" - stored at rest in minutes`
+      );
       result[minutesField] = hoursToMinutes(result[field] as number);
       delete result[field];
     }

@@ -107,8 +107,8 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
   actually exists under `packages/core/src/management-api/` (today: `clients`, `action-modules`,
-  `actions`, `settings`, `universal-login-template`, and `mfa`). A new entity becomes pullable by
-  adding one entry there once its management-api module exists.
+  `actions`, `settings`, `universal-login-template`, `mfa`, and `prompts-partials`). A new entity
+  becomes pullable by adding one entry there once its management-api module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
   again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
   (skipped if only one exists).
@@ -146,6 +146,16 @@ A field a GET never echoes back (a provider's secret key/certificate) is handled
 other secret-bearing field in this project is - add it to the local file with a `##PLACEHOLDER##`
 and the matching `.env` value (see `keywordPlaceholders.ts`); nothing `mfa`-specific is needed for
 that.
+
+`prompts-partials` covers `/prompts/{prompt}/partials` - custom Liquid snippets inserted into
+specific screens of the New Universal Login experience. There's no list endpoint, so (same as
+`mfa`) it's synthesized from the fixed set of prompts the endpoint supports, each record getting a
+synthetic `id` (the prompt name itself) - see `promptPartialsEntity.ts`. A prompt's partials are a
+nested `{ <screen>: { <insertion point>: "<liquid>" } }` object, potentially holding several
+independent Liquid strings per record - each one is written to/read from its own `.liquid` sidecar
+file under `tenants/<tenant>/prompts-partials/<prompt>/<screen>/<insertion point>.liquid`, rather
+than inlined into JSON (`entityRegistry.ts`'s `nestedCodeFields`). A prompt with nothing configured
+yet 404s on pull rather than erroring, same as `universal-login-template`.
 
 What you end up with, after `init` and a `pull`:
 

@@ -63,7 +63,10 @@ describe("convertLifetimesToMinutes", () => {
     process.env.AUTH0_LOG = "debug";
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    convertLifetimesToMinutes({ session_lifetime: 8760, idle_session_lifetime: 0.0333 }, "test");
+    convertLifetimesToMinutes(
+      { session_lifetime: 8760, idle_session_lifetime: 0.0333 },
+      "test"
+    );
 
     expect(logSpy).toHaveBeenCalledTimes(2);
     logSpy.mockRestore();

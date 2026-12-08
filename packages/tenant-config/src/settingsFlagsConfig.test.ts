@@ -8,10 +8,8 @@ vi.mock("./tenantConfigFile.js", () => ({
 const { loadTenantConfigFile } = await import("./tenantConfigFile.js");
 const mockLoadTenantConfigFile = vi.mocked(loadTenantConfigFile);
 
-const {
-  loadUnwritableSettingsFlags,
-  removeTenantUnwritableFlags,
-} = await import("./settingsFlagsConfig.js");
+const { loadUnwritableSettingsFlags, removeTenantUnwritableFlags } =
+  await import("./settingsFlagsConfig.js");
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});

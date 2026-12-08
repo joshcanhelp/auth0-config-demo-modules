@@ -30,8 +30,12 @@ This tool comes with an `init` script that will build out the client project str
 npx github:joshcanhelp/auth0-config-demo-modules demo init 
 ```
 
-This command will walk you through the process of adding your tenant domain and configuring a deployment M2M app. When it's 
+This command will walk you through the process of adding your tenant domain and configuring a deployment M2M app.
 
+## 3. Pull down existing configuration
 
+## 4. Initialize git
 
+## 5. Make changes and push
 
+## 6. Watch for changes

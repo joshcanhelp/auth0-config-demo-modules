@@ -53,14 +53,8 @@ export function parseTenantFlag(): string | undefined {
 }
 
 function resolveTenantType(tenantDir: string, required: true): TenantType;
-function resolveTenantType(
-  tenantDir: string,
-  required: false
-): TenantType | undefined;
-function resolveTenantType(
-  tenantDir: string,
-  required: boolean
-): TenantType | undefined {
+function resolveTenantType(tenantDir: string, required: false): TenantType | undefined;
+function resolveTenantType(tenantDir: string, required: boolean): TenantType | undefined {
   const value = readTenantConfigFile(tenantDir).tenant_type;
   if (typeof value === "string" && isTenantType(value)) {
     return value;
