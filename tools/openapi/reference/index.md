@@ -6,7 +6,7 @@ Generated from Auth0's published OpenAPI schema (version 2.0), grouped by its
 Regenerate with `npm run openapi:update`; see `agents/skills/update-auth0-openapi-schema.md`
 for when and how.
 
-495 operations across 50 groups.
+478 operations across 47 groups.
 
 | Group | Operations |
 |---|---|
@@ -31,7 +31,6 @@ for when and how.
 | [forms](./forms.md) | 5 |
 | [groups](./groups.md) | 7 |
 | [guardian](./guardian.md) | 42 |
-| [hooks](./hooks.md) | 9 |
 | [jobs](./jobs.md) | 5 |
 | [keys](./keys.md) | 18 |
 | [logs](./logs.md) | 2 |
@@ -45,8 +44,6 @@ for when and how.
 | [resourceServers](./resourceServers.md) | 6 |
 | [riskAssessments](./riskAssessments.md) | 4 |
 | [roles](./roles.md) | 13 |
-| [rules](./rules.md) | 5 |
-| [rulesConfigs](./rulesConfigs.md) | 3 |
 | [selfServiceProfiles](./selfServiceProfiles.md) | 9 |
 | [sessions](./sessions.md) | 4 |
 | [stats](./stats.md) | 2 |

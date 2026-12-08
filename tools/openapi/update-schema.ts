@@ -4,7 +4,7 @@
 // and the actual payoff); the raw schema itself lives under .cache/ (gitignored - regenerated on
 // every run, not meant to be read directly).
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +12,13 @@ const SCHEMA_URL = "https://auth0.com/docs/oas/management/v2/management-api-oas.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CACHE_FILE = join(HERE, ".cache", "management-api-oas.json");
 const REFERENCE_DIR = join(HERE, "reference");
+
+// Entities Auth0 has deprecated outright in favor of a newer replacement (rules/rulesConfigs and
+// hooks were both superseded by actions) - excluded entirely rather than just flagged, so this
+// reference never points anyone at building something new against them. Add a group's top-level
+// `x-operation-group` name here (see reference/index.md for the exact names once generated) to
+// exclude it the same way.
+const EXCLUDED_GROUPS = new Set(["rules", "rulesConfigs", "hooks"]);
 
 interface OpenApiOperation {
   "summary"?: string;
@@ -93,6 +100,8 @@ function toOperationRecords(schema: OpenApiSchema): OperationRecord[] {
       if (!HTTP_METHODS.includes(method as (typeof HTTP_METHODS)[number])) continue;
 
       const group = normalizeGroup(op["x-operation-group"]);
+      if (EXCLUDED_GROUPS.has(group[0])) continue;
+
       const operationName = op["x-operation-name"] ?? "";
       records.push({
         method: method.toUpperCase(),
@@ -201,6 +210,20 @@ async function writeReference(
     join(REFERENCE_DIR, "index.md"),
     renderIndexMarkdown(records, schemaVersion)
   );
+
+  // Removes a group's own file once it's no longer generated - a group dropped from the schema,
+  // renamed, or added to EXCLUDED_GROUPS - so a stale file never lingers just because a past run
+  // once wrote it.
+  const currentFileNames = new Set([
+    "index.md",
+    "operations.json",
+    ...[...byGroup.keys()].map((group) => `${group}.md`),
+  ]);
+  for (const fileName of await readdir(REFERENCE_DIR)) {
+    if (!currentFileNames.has(fileName)) {
+      await rm(join(REFERENCE_DIR, fileName));
+    }
+  }
 }
 
 async function main(): Promise<void> {
