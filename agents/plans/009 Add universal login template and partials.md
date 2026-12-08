@@ -92,6 +92,31 @@ actual files before acting on anything below.
   `entityRegistry.test.ts`'s own `describe("universal-login-template", ...)` block,
   `localEntityFiles.test.ts`'s `codeFileExtension` coverage, and `pullEntity.test.ts`'s new
   404/stale-file/non-404-still-throws cases.
+- **Second bug found and fixed, 2026-12-08 (reported by the user as "watch doesn't pick up ULP
+  template changes")**: `watchEventFileName.ts`'s `baseFileNameFromWatchEvent` - which works out
+  which record a raw `fs.watch` event belongs to - hard-coded a codeField entity's sidecar file
+  name as literally `"code.js"`, left over from when actions/action-modules were the only codeField
+  entities and every one of them used the `.js` default. Never updated when
+  `codeFileExtension`/`"body.liquid"` was added for this entity above, so every edit to
+  `universal-login-template/template/body.liquid` was silently ignored by `watch` - the event fired,
+  matched neither `"metadata.json"` nor `"code.js"`, and was dropped. Fixed by deriving the real
+  expected sidecar name from `entity.codeField`/`entity.codeFileExtension` instead of hard-coding
+  it, same formula `localEntityFiles.ts`'s own (private) `codeSidecarFileName` already uses.
+  - **`prompts-partials` was broken the same way, worse** - the old function only ever matched
+    exactly one path segment past the base file name
+    (`<baseFileName>/metadata.json` or `<baseFileName>/code.js`), so any nested sidecar two or more
+    levels deep (`<prompt>/<screen>/<insertion-point>.liquid`) could never match regardless of
+    extension. Fixed in the same pass: a `nestedCodeFields` entity now matches `metadata.json`
+    directly under the base, or any file at any depth whose name ends in `codeFileExtension`.
+  - `localEntityFiles.ts`'s own `hasCodeSidecars` (the "does this entity store records as a
+    directory" check already used throughout that module) is now exported, so `watchEventFileName.ts`
+    and `watch.ts`'s own `recordLabel` (same `entity.codeField`-only bug, but cosmetic - just the
+    pending-change display string) both reuse one source of truth instead of three near-duplicate
+    checks drifting independently again.
+  - Tests: `watchEventFileName.test.ts`'s new cases for `universal-login-template` (metadata.json,
+    the real `body.liquid` sidecar, and a same-extension-but-wrong-name file correctly ignored) and
+    `prompts-partials` (metadata.json, an arbitrarily-nested sidecar, wrong extension, and the
+    not-yet-in-a-record's-own-directory case).
 
 ## `prompts-partials` - built 2026-12-08
 
@@ -167,3 +192,47 @@ actual files before acting on anything below.
   emptying one prompt leaves a sibling prompt's directory alone).
 - `packages/tenant-config/README.md` updated (entity list, a short explanatory paragraph mirroring
   `mfa`'s own).
+
+## Gap found, not yet fixed: `clone`/`delete` assume every non-singleton entity has create()/delete()
+
+Found 2026-12-08 while tracing the `watch` bug above and double-checking every other place that
+branches on entity shape - **not caused by this session's work, and not unique to
+`prompts-partials`**. `mfa` (added before this project) already has the exact same shape - a
+non-singleton with a synthetic `identifierField`, `list()`/`get()`/`update()`, but no `create()` or
+`delete()` - and hits the same gap. Confirmed by reading the code, not by reproducing a crash
+against a real tenant - this is a latent risk, not a reported incident.
+
+- **`entityRegistry.ts`'s own doc comment for `delete` is now simply wrong**: "Every non-singleton
+  entity module has its own delete already at the management-api layer, so this is only optional
+  for a singleton." `mfa` and `prompts-partials` are both non-singleton and both lack `delete()`.
+- **`deleteEntity.ts`'s `deleteRemoteRecords` and `deleteSingleFile` both assume the same thing** -
+  the former's own comment says "`records` only ever comes from `planRemoteDeletion`, which already
+  refuses a singleton - `entity.delete` is guaranteed defined here for the same reason." Not true
+  for either entity. Both call `entity.delete!(api, id)` (a non-null assertion, not a runtime
+  check) - for `mfa`/`prompts-partials` this is `undefined!(...)`, a `TypeError` at runtime.
+- **Concretely reachable**: `commands/delete.ts`'s `--all`, `--entity`, and the bare interactive
+  "entity"/"all" modes all filter candidates with `ENTITY_REGISTRY.filter((e) => !e.isSingleton)`
+  only - neither `mfa` nor `prompts-partials` is excluded, so either is selectable. If either ever
+  has a live record with no matching local file (easy for `prompts-partials` in particular, since
+  this session's own "clean up an emptied directory" change means a local directory can vanish
+  while the prompt still has - or later regains - real content remotely), `deleteOrphansAndReport`
+  computes it as "orphaned," prompts to confirm, and then crashes mid-loop in
+  `deleteRemoteRecords` - after some records in the batch may have already been deleted
+  successfully, since it's a sequential loop, not all-or-nothing.
+- **`clone` has a related but different problem**: `cloneEntity.ts`'s `cloneSingleFile` always
+  strips `entity.identifierField` ("tenant-specific - cloning into a new tenant"). That's correct
+  for a server-assigned id (`client_id`) but wrong for `mfa`/`prompts-partials`'s synthetic id - it
+  isn't tenant-specific at all, it's a fixed, structural value (which MFA sub-resource, which
+  prompt name) that's equally valid on any tenant. Stripping it leaves a cloned local file with no
+  `id`, so `isExistingRecord` sees it as "new" - push then tries `--import`, which calls
+  `entity.create!(api, resolved)` - undefined again, same crash shape, just reached via a different
+  path (clone → import, instead of delete directly).
+- **Not fixed this session** - this came up while writing up what changed, not while actively
+  working a reported bug, and the right fix is a real design question (not sketched here in detail
+  since it wasn't decided): something like a new way to tell `delete.ts`/`cloneEntity.ts` "this
+  entity's records always exist, the same way a singleton's one record always exists - don't try to
+  create or delete them, only ever update" - which might be its own `EntityDefinition` flag, or
+  might just be "exclude from clone/delete entities with no `create`/`delete`, the same way
+  `isSingleton` entities are already excluded from delete's orphan-scan." Whoever picks this up:
+  check both `mfa` and `prompts-partials` are covered, not just `prompts-partials`, and update
+  `entityRegistry.ts`'s own now-stale comment on `delete` either way.
