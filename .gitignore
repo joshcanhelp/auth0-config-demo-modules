@@ -3,6 +3,7 @@ node_modules
 aid-config-demo.code-workspace
 .management-token.json
 .env
+tools/openapi/.cache
 
 auth0-config-demo-modules
 auth0-deploy-cli

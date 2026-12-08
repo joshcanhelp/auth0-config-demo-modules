@@ -29,12 +29,13 @@
     "delete": "tsx bin/demo.ts delete",
     "validate": "tsx bin/demo.ts validate",
     "validate:list": "tsx bin/demo.ts validate-list",
+    "openapi:update": "tsx tools/openapi/update-schema.ts",
     "modules:local": "npm install auth0-config-demo-modules@file:.",
     "modules:remote": "npm install auth0-config-demo-modules@github:joshcanhelp/auth0-config-demo-modules#main",
     "build": "tsc",
     "test": "vitest run --passWithNoTests",
     "lint": "eslint .",
-    "format": "prettier --write ./src ./packages ./bin"
+    "format": "prettier --write ./src ./packages ./bin ./tools"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
