@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
 import {
   localFileNames,
@@ -14,19 +15,28 @@ import {
 // and for the same reason: this module stays prompt-free, so it's the caller's call whether/how
 // to confirm deleting those.
 //
-// A singleton (identifierField/list both absent) always exists, so none of the id-matching/stale-
-// file logic applies - there's exactly one record, exactly one file, and it's never "stale".
+// A singleton (identifierField/list both absent) has exactly one record, exactly one file - no
+// id-matching needed to figure out which file a record belongs to. But unlike a tenant-wide
+// setting that's always configured, some singletons (universal-login-template) simply don't
+// exist yet on a tenant that's never set one - a 404 means that, not an error. Nothing to pull in
+// that case; an existing local file from before it was removed on the tenant is collected into
+// staleFiles instead, same treatment a disappeared collection record gets.
 export async function pullEntity(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<{ pulled: string[]; staleFiles: string[] }> {
   if (entity.isSingleton) {
-    const record = await entity.get(api, "");
-    return {
-      pulled: [await writeEntityRecord(tenantDir, entity, record)],
-      staleFiles: [],
-    };
+    try {
+      const record = await entity.get(api, "");
+      return {
+        pulled: [await writeEntityRecord(tenantDir, entity, record)],
+        staleFiles: [],
+      };
+    } catch (err) {
+      if (!(err instanceof ManagementApiError) || err.status !== 404) throw err;
+      return { pulled: [], staleFiles: await localFileNames(tenantDir, entity) };
+    }
   }
 
   const records = await entity.list!(api);

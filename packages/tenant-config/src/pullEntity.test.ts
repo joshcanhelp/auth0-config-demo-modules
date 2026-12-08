@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
 import { pullEntity, pullSingleFile } from "./pullEntity.js";
 
@@ -29,6 +30,18 @@ const fakeSingletonEntity: EntityDefinition = {
   get: async () => ({ friendly_name: "Apivant" }),
   update: async (_api, _id, body) => body,
   fileName: () => "settings",
+};
+
+const fakeOptionalSingletonEntity: EntityDefinition = {
+  name: "universal-login-template",
+  isSingleton: true,
+  get: async () => {
+    throw new ManagementApiError(404, "/branding/templates/universal-login", "Not Found");
+  },
+  update: async (_api, _id, body) => body,
+  codeField: "body",
+  codeFileExtension: ".liquid",
+  fileName: () => "template",
 };
 
 describe("pullEntity", () => {
@@ -111,6 +124,51 @@ describe("pullEntity", () => {
       await readFile(join(dir, "settings", "settings.json"), "utf-8")
     );
     expect(written).toEqual({ friendly_name: "Apivant" });
+  });
+
+  it("leaves a singleton unpulled, with no local file, when get() 404s and none exists locally", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+
+    const result = await pullEntity(fakeApi, dir, fakeOptionalSingletonEntity);
+
+    expect(result).toEqual({ pulled: [], staleFiles: [] });
+    await expect(access(join(dir, "universal-login-template"))).rejects.toThrow();
+  });
+
+  it("collects a singleton's existing local file into staleFiles when get() 404s", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    await mkdir(join(dir, "universal-login-template", "template"), { recursive: true });
+    await writeFile(
+      join(dir, "universal-login-template", "template", "metadata.json"),
+      JSON.stringify({ body: "./universal-login-template/template/body.liquid" })
+    );
+    await writeFile(
+      join(dir, "universal-login-template", "template", "body.liquid"),
+      "<!DOCTYPE html>..."
+    );
+
+    const result = await pullEntity(fakeApi, dir, fakeOptionalSingletonEntity);
+
+    expect(result).toEqual({ pulled: [], staleFiles: ["template"] });
+    await expect(
+      access(join(dir, "universal-login-template", "template", "metadata.json"))
+    ).resolves.toBeUndefined();
+  });
+
+  it("still throws a singleton's non-404 error", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    const failingEntity: EntityDefinition = {
+      ...fakeOptionalSingletonEntity,
+      get: async () => {
+        throw new ManagementApiError(
+          500,
+          "/branding/templates/universal-login",
+          "Server Error"
+        );
+      },
+    };
+
+    await expect(pullEntity(fakeApi, dir, failingEntity)).rejects.toThrow(/500/);
   });
 });
 

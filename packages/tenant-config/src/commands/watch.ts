@@ -19,6 +19,7 @@ import {
 import { pullEntity, pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, isExistingRecord, pushSingleFile } from "../pushEntity.js";
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
+import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
 import { recordsAreEqual } from "../sortKeysDeep.js";
 import { LEVEL_COLOR } from "../validate/utils/levels.js";
 import { runValidate } from "../validate/runValidate.js";
@@ -316,6 +317,9 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
             }
           );
         }
+        if (entity.name === "actions" && published) {
+          await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
+        }
         return;
       }
       markSelfWrite(key);
@@ -337,6 +341,9 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
             skipConfirm: false,
           }
         );
+      }
+      if (entity.name === "actions" && published) {
+        await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
       }
     } catch (err) {
       if (err instanceof ManagementApiError && err.status === 404) {

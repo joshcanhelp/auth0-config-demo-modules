@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ManagementApiError } from "../api-client.js";
 import type { ManagementApiClient } from "../api-client.js";
-import { createActionsNamespace } from "./index.js";
+import { createActionsNamespace, DEPLOY_MAX_RETRIES } from "./index.js";
 
 const rawAction = {
   id: "action-abc123",
@@ -89,6 +90,67 @@ describe("createActionsNamespace", () => {
     const actions = createActionsNamespace(createFakeClient(deployResponse));
 
     await expect(actions.deploy("action-abc123")).resolves.toEqual(deployResponse);
+  });
+
+  describe("deploy build-wait retry", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("retries while the action isn't built yet, then succeeds", async () => {
+      const deployResponse = { id: "v2", action_id: "action-abc123" };
+      const buildNotReadyError = new ManagementApiError(
+        400,
+        "/actions/actions/action-abc123/deploy",
+        "Action action-abc123 must be in the 'built' state to be deployed"
+      );
+      const request = vi
+        .fn()
+        .mockRejectedValueOnce(buildNotReadyError)
+        .mockRejectedValueOnce(buildNotReadyError)
+        .mockResolvedValue(deployResponse);
+      const actions = createActionsNamespace({ request });
+
+      const promise = actions.deploy("action-abc123");
+      await vi.runAllTimersAsync();
+
+      await expect(promise).resolves.toEqual(deployResponse);
+      expect(request).toHaveBeenCalledTimes(3);
+    });
+
+    it("gives up and throws after DEPLOY_MAX_RETRIES build-not-ready errors", async () => {
+      const buildNotReadyError = new ManagementApiError(
+        400,
+        "/actions/actions/action-abc123/deploy",
+        "Action action-abc123 must be in the 'built' state to be deployed"
+      );
+      const request = vi.fn().mockRejectedValue(buildNotReadyError);
+      const actions = createActionsNamespace({ request });
+
+      const promise = actions.deploy("action-abc123");
+      promise.catch(() => {}); // prevent an unhandled-rejection warning while timers advance
+      await vi.runAllTimersAsync();
+
+      await expect(promise).rejects.toBe(buildNotReadyError);
+      expect(request).toHaveBeenCalledTimes(DEPLOY_MAX_RETRIES + 1);
+    });
+
+    it("does not retry a non-build-wait error", async () => {
+      const error = new ManagementApiError(
+        404,
+        "/actions/actions/action-abc123/deploy",
+        "Not Found"
+      );
+      const request = vi.fn().mockRejectedValue(error);
+      const actions = createActionsNamespace({ request });
+
+      await expect(actions.deploy("action-abc123")).rejects.toBe(error);
+      expect(request).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe("scopes", () => {

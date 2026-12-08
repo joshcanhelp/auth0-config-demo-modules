@@ -35,6 +35,70 @@ function requireIdentifier(
   return id;
 }
 
+// Re-fetches the record fresh via entity.get() and re-merges local secrets[].value back in, same
+// as the main hasSecrets handling below - used once publishing has actually happened (or been
+// attempted) so what's written to disk is the real current state, not a pre-publish snapshot.
+async function fetchLatestRecord(
+  api: Auth0ManagementApiClient,
+  entity: EntityDefinition,
+  id: string,
+  resolved: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const latest = await entity.get(api, id);
+  return entity.hasSecrets ? restoreSecretsValues(resolved, latest) : latest;
+}
+
+// Calls entity.publishAfterWrite (if defined) and settles what actually gets written to disk
+// afterward:
+//  - no publishAfterWrite, or it returns undefined (nothing to publish): `fallback` as-is -
+//    whatever create()/update() already returned.
+//  - it returns a receipt (something was actually published - a deploy, a module version): that
+//    record is now stale - fields like an action's `all_changes_deployed`/`status` only reach
+//    their real post-publish values once publishing actually completes, not at update()/create()
+//    time. Re-fetch via entity.get() so what's written is the real current state.
+//  - it throws (the publish itself failed - e.g. a deploy whose build never finished within
+//    deploy()'s own retry budget): the create/update call before it still landed on the tenant, so
+//    re-fetch and write that real state too, rather than leaving local config stale or silently
+//    wrong - then re-throw so the caller still learns the publish failed. If the recovery re-fetch
+//    itself fails, skip the write rather than masking the original error with a new one.
+async function settleAfterPublish(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string,
+  id: string,
+  resolved: Record<string, unknown>,
+  values: Map<string, string>,
+  fallback: Record<string, unknown>
+): Promise<WriteResult> {
+  let published: Record<string, unknown> | undefined;
+  let finalRecord = fallback;
+  try {
+    published = await entity.publishAfterWrite?.(api, id, resolved);
+    if (published) finalRecord = await fetchLatestRecord(api, entity, id, resolved);
+  } catch (err) {
+    const recovered = await fetchLatestRecord(api, entity, id, resolved).catch(
+      () => undefined
+    );
+    if (recovered) {
+      await writeEntityRecord(
+        tenantDir,
+        entity,
+        remaskPlaceholders(recovered, values),
+        baseFileName
+      );
+    }
+    throw err;
+  }
+  const filePath = await writeEntityRecord(
+    tenantDir,
+    entity,
+    remaskPlaceholders(finalRecord, values),
+    baseFileName
+  );
+  return { filePath, published };
+}
+
 // Whether this local record already represents something live on the tenant - true for a
 // singleton (it always exists, there's nothing to ever "import") or a collection record that
 // already has its identifierField; false only for a collection record with no identifier yet,
@@ -56,7 +120,10 @@ export function isExistingRecord(
 // disk - so a real secret value is only ever in memory, never in the local file or in process.env
 // beyond what loadTenantEnvFile already put there. entity.beforeUpdate, when defined, gets one
 // more look at the resolved record right before the update call itself - the local file written
-// back afterward still reflects whatever the API actually returned, not this transformed body.
+// back afterward still reflects whatever the API actually returned, not this transformed body,
+// except when entity.publishAfterWrite fires (see settleAfterPublish above) - then it reflects a
+// fresh re-fetch instead of update()'s own pre-publish response, whether publishing succeeded or
+// not.
 export async function pushSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -76,17 +143,17 @@ export async function pushSingleFile(
     : resolved;
   assert(entity.update, `"${entity.name}" doesn't support push yet - pull-only for now.`);
   const updated = await entity.update(api, id, toUpdate);
-  const published = await entity.publishAfterWrite?.(api, id, resolved);
-  const withSecrets = entity.hasSecrets
-    ? restoreSecretsValues(resolved, updated)
-    : updated;
-  const filePath = await writeEntityRecord(
+  const fallback = entity.hasSecrets ? restoreSecretsValues(resolved, updated) : updated;
+  return settleAfterPublish(
+    api,
     tenantDir,
     entity,
-    remaskPlaceholders(withSecrets, values),
-    baseFileName
+    baseFileName,
+    id,
+    resolved,
+    values,
+    fallback
   );
-  return { filePath, published };
 }
 
 // Updates every local file for this entity that already has an identifierField - a new (not yet
@@ -191,14 +258,16 @@ export async function importSingleFile(
 
   if (!entity.afterCreate) {
     const id = withCreatedSecrets[entity.identifierField as string] as string;
-    const published = await entity.publishAfterWrite?.(api, id, resolved);
-    const filePath = await writeEntityRecord(
+    return settleAfterPublish(
+      api,
       tenantDir,
       entity,
-      remaskPlaceholders(withCreatedSecrets, values),
-      baseFileName
+      baseFileName,
+      id,
+      resolved,
+      values,
+      withCreatedSecrets
     );
-    return { filePath, published };
   }
 
   const withExtras = entity.afterCreate(withCreatedSecrets);
@@ -208,14 +277,16 @@ export async function importSingleFile(
   const withDeployedSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, deployed)
     : deployed;
-  const published = await entity.publishAfterWrite?.(api, id, resolved);
-  const filePath = await writeEntityRecord(
+  return settleAfterPublish(
+    api,
     tenantDir,
     entity,
-    remaskPlaceholders(withDeployedSecrets, values),
-    baseFileName
+    baseFileName,
+    id,
+    resolved,
+    values,
+    withDeployedSecrets
   );
-  return { filePath, published };
 }
 
 // Imports every new local file for this entity, one at a time (not in parallel) - each creation

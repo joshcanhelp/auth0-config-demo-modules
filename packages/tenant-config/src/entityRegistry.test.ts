@@ -46,22 +46,24 @@ describe("action-modules.publishAfterWrite", () => {
 describe("actions.publishAfterWrite", () => {
   const entity = findEntityDefinition("actions")!;
 
-  it("deploys when deployed is true", async () => {
+  it("deploys when all_changes_deployed is true", async () => {
     const deploy = vi.fn().mockResolvedValue({ status: "built" });
     const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
 
-    const result = await entity.publishAfterWrite!(api, "act123", { deployed: true });
+    const result = await entity.publishAfterWrite!(api, "act123", {
+      all_changes_deployed: true,
+    });
 
     expect(deploy).toHaveBeenCalledWith("act123");
     expect(result).toEqual({ status: "built" });
   });
 
-  it("does nothing when deployed is false or missing", async () => {
+  it("does nothing when all_changes_deployed is false or missing", async () => {
     const deploy = vi.fn();
     const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
 
     expect(
-      await entity.publishAfterWrite!(api, "act123", { deployed: false })
+      await entity.publishAfterWrite!(api, "act123", { all_changes_deployed: false })
     ).toBeUndefined();
     expect(await entity.publishAfterWrite!(api, "act123", {})).toBeUndefined();
     expect(deploy).not.toHaveBeenCalled();
@@ -96,5 +98,43 @@ describe("settings", () => {
       friendly_name: "Updated",
     });
     expect(update).toHaveBeenCalledWith({ friendly_name: "Updated" });
+  });
+});
+
+describe("universal-login-template", () => {
+  const entity = findEntityDefinition("universal-login-template")!;
+
+  it("is registered as a singleton, with no list/create/delete/identifierField", () => {
+    expect(entity.isSingleton).toBe(true);
+    expect(entity.list).toBeUndefined();
+    expect(entity.create).toBeUndefined();
+    expect(entity.delete).toBeUndefined();
+    expect(entity.identifierField).toBeUndefined();
+  });
+
+  it("stores its body field as a .liquid sidecar", () => {
+    expect(entity.codeField).toBe("body");
+    expect(entity.codeFileExtension).toBe(".liquid");
+  });
+
+  it("always names its file 'template', regardless of the record", () => {
+    expect(entity.fileName({})).toBe("template");
+    expect(entity.fileName({ body: "<!DOCTYPE html>..." })).toBe("template");
+  });
+
+  it("get() and update() delegate straight to api.universalLoginTemplate, ignoring the unused id", async () => {
+    const get = vi.fn().mockResolvedValue({ body: "<!DOCTYPE html>..." });
+    const update = vi.fn().mockResolvedValue({ body: "<!DOCTYPE html>updated..." });
+    const api = {
+      universalLoginTemplate: { get, update },
+    } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.get(api, "")).resolves.toEqual({ body: "<!DOCTYPE html>..." });
+    expect(get).toHaveBeenCalledWith();
+
+    await expect(
+      entity.update!(api, "", { body: "<!DOCTYPE html>updated..." })
+    ).resolves.toEqual({ body: "<!DOCTYPE html>updated..." });
+    expect(update).toHaveBeenCalledWith({ body: "<!DOCTYPE html>updated..." });
   });
 });

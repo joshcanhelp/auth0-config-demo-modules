@@ -164,7 +164,12 @@ describe("pushSingleFile", () => {
       },
     };
 
-    const { filePath } = await pushSingleFile(fakeApi, dir, entityWithBeforeUpdate, "My App");
+    const { filePath } = await pushSingleFile(
+      fakeApi,
+      dir,
+      entityWithBeforeUpdate,
+      "My App"
+    );
 
     expect(calls).toEqual([dir]);
     const written = JSON.parse(await readFile(filePath, "utf-8"));
@@ -197,6 +202,147 @@ describe("pushSingleFile", () => {
         record: { id: "abc123", name: "My Module", all_changes_published: true },
       },
     ]);
+  });
+
+  it("re-fetches and writes entity.get's response when publishAfterWrite actually published something", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Action", {
+      id: "abc123",
+      name: "My Action",
+      all_changes_deployed: true,
+    });
+
+    const entityWithPublish: EntityDefinition = {
+      ...fakeEntity,
+      identifierField: "id",
+      // update()'s own response is a pre-deploy snapshot - still "pending" - distinct from what
+      // get() returns once the deploy has actually landed.
+      update: async (_api, id, body) => ({ ...body, id, status: "pending" }),
+      get: async () => ({
+        id: "abc123",
+        name: "My Action",
+        status: "built",
+        all_changes_deployed: true,
+      }),
+      publishAfterWrite: async () => ({ id: "v2" }),
+    };
+
+    const { filePath } = await pushSingleFile(
+      fakeApi,
+      dir,
+      entityWithPublish,
+      "My Action"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "abc123",
+      name: "My Action",
+      status: "built",
+      all_changes_deployed: true,
+    });
+  });
+
+  it("writes update()'s own response, not a re-fetch, when publishAfterWrite is a no-op", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Action", {
+      id: "abc123",
+      name: "My Action",
+      all_changes_deployed: false,
+    });
+
+    const entityWithPublish: EntityDefinition = {
+      ...fakeEntity,
+      identifierField: "id",
+      update: async (_api, id, body) => ({ ...body, id, status: "pending" }),
+      get: async () => {
+        throw new Error("get() should not be called when nothing was published");
+      },
+      publishAfterWrite: async () => undefined,
+    };
+
+    const { filePath } = await pushSingleFile(
+      fakeApi,
+      dir,
+      entityWithPublish,
+      "My Action"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "abc123",
+      name: "My Action",
+      status: "pending",
+      all_changes_deployed: false,
+    });
+  });
+
+  it("still writes the real current state and re-throws when publishAfterWrite itself fails", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Action", {
+      id: "abc123",
+      name: "My Action",
+      all_changes_deployed: true,
+    });
+
+    const deployError = new Error("must be in the 'built' state");
+    const entityWithFailingPublish: EntityDefinition = {
+      ...fakeEntity,
+      identifierField: "id",
+      update: async (_api, id, body) => ({ ...body, id, status: "pending" }),
+      // The code update landed, but the build never finished in time - get() reflects that real,
+      // still-not-deployed state, distinct from both update()'s response and the local file's
+      // original all_changes_deployed: true intent.
+      get: async () => ({
+        id: "abc123",
+        name: "My Action",
+        status: "pending",
+        all_changes_deployed: false,
+      }),
+      publishAfterWrite: async () => {
+        throw deployError;
+      },
+    };
+
+    await expect(
+      pushSingleFile(fakeApi, dir, entityWithFailingPublish, "My Action")
+    ).rejects.toBe(deployError);
+
+    const written = JSON.parse(
+      await readFile(join(dir, "clients", "My Action.json"), "utf-8")
+    );
+    expect(written).toEqual({
+      id: "abc123",
+      name: "My Action",
+      status: "pending",
+      all_changes_deployed: false,
+    });
+  });
+
+  it("still re-throws when even the recovery re-fetch fails after publishAfterWrite fails", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "My Action", {
+      id: "abc123",
+      name: "My Action",
+      all_changes_deployed: true,
+    });
+
+    const deployError = new Error("must be in the 'built' state");
+    const entityWithFailingEverything: EntityDefinition = {
+      ...fakeEntity,
+      identifierField: "id",
+      update: async (_api, id, body) => ({ ...body, id, status: "pending" }),
+      get: async () => {
+        throw new Error("network error during recovery re-fetch");
+      },
+      publishAfterWrite: async () => {
+        throw deployError;
+      },
+    };
+
+    await expect(
+      pushSingleFile(fakeApi, dir, entityWithFailingEverything, "My Action")
+    ).rejects.toBe(deployError);
   });
 });
 
@@ -426,6 +572,86 @@ describe("importSingleFile", () => {
     await importSingleFile(fakeApi, dir, entityWithPublish, "New Module");
 
     expect(calls).toEqual([{ id: "created-New Module", record: { name: "New Module" } }]);
+  });
+
+  it("re-fetches and writes entity.get's response when publishAfterWrite published something, with no afterCreate", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New Action", {
+      name: "New Action",
+      all_changes_deployed: true,
+    });
+
+    const entityWithPublish: EntityDefinition = {
+      ...fakeEntity,
+      create: async (_api, body) => ({
+        ...body,
+        client_id: "created-id",
+        status: "pending",
+      }),
+      get: async () => ({
+        client_id: "created-id",
+        name: "New Action",
+        status: "built",
+        all_changes_deployed: true,
+      }),
+      publishAfterWrite: async () => ({ id: "v1" }),
+    };
+
+    const { filePath } = await importSingleFile(
+      fakeApi,
+      dir,
+      entityWithPublish,
+      "New Action"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      client_id: "created-id",
+      name: "New Action",
+      status: "built",
+      all_changes_deployed: true,
+    });
+  });
+
+  it("still writes the real current state and re-throws when publishAfterWrite fails, with no afterCreate", async () => {
+    dir = await mkdtemp(join(tmpdir(), "push-test-"));
+    await writeLocalFile(dir, "New Action", {
+      name: "New Action",
+      all_changes_deployed: true,
+    });
+
+    const deployError = new Error("must be in the 'built' state");
+    const entityWithFailingPublish: EntityDefinition = {
+      ...fakeEntity,
+      create: async (_api, body) => ({
+        ...body,
+        client_id: "created-id",
+        status: "pending",
+      }),
+      get: async () => ({
+        client_id: "created-id",
+        name: "New Action",
+        status: "pending",
+        all_changes_deployed: false,
+      }),
+      publishAfterWrite: async () => {
+        throw deployError;
+      },
+    };
+
+    await expect(
+      importSingleFile(fakeApi, dir, entityWithFailingPublish, "New Action")
+    ).rejects.toBe(deployError);
+
+    const written = JSON.parse(
+      await readFile(join(dir, "clients", "New Action.json"), "utf-8")
+    );
+    expect(written).toEqual({
+      client_id: "created-id",
+      name: "New Action",
+      status: "pending",
+      all_changes_deployed: false,
+    });
   });
 
   it("calls entity.publishAfterWrite after the afterCreate redeploy, with the redeployed record's id", async () => {

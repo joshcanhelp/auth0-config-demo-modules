@@ -16,6 +16,7 @@ import type {
   UpdateActionParams,
 } from "auth0-config-demo-modules/packages/core/src/management-api/actions/index.js";
 import type { UpdateSettingsParams } from "auth0-config-demo-modules/packages/core/src/management-api/settings/index.js";
+import type { UpdateUniversalLoginTemplateParams } from "auth0-config-demo-modules/packages/core/src/management-api/universal-login-template/index.js";
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import { getMfaRecord, listMfaRecords, updateMfaRecord } from "./mfaEntity.js";
@@ -84,6 +85,10 @@ export interface EntityDefinition {
   // this is actually handled. Every other part of pull/push/import stays unaware this field is
   // ever anything but a plain string.
   codeField?: string;
+  // Optional: the sidecar file's extension, including the dot. Only meaningful alongside
+  // codeField - ignored otherwise. Defaults to ".js" (actions/action-modules' "code.js"); a
+  // Liquid-templated entity (universal-login-template) sets ".liquid" instead.
+  codeFileExtension?: string;
   // Optional: true when a record carries a `secrets[]` array whose `value` is write-only - the
   // Management API echoes back `{ name, updated_at }` on create/update, never `value`. Set for
   // actions/action-modules so pushEntity.ts's restoreSecretsValues knows to re-merge each local
@@ -92,11 +97,16 @@ export interface EntityDefinition {
   hasSecrets?: boolean;
   // Optional: called after a successful create/update with the local record just written (pre-
   // remask), when that record signals a publish/deploy intent - action-modules'
-  // `all_changes_published: true`, actions' `deployed: true`. Fires the corresponding one-off API
-  // call (publishVersion/deploy) and returns its raw response, or undefined when the flag isn't
-  // set (nothing to do). Mirrors auth0-deploy-cli's actionModules.ts/actions.ts processChanges
-  // step, folded into the per-record push itself instead of a separate end-of-batch pass - see
-  // pushEntity.ts's pushSingleFile/importSingleFile for the call site.
+  // `all_changes_published: true`, actions' `all_changes_deployed: true`. Both reuse the real,
+  // read-only field the Management API itself returns (rather than a locally-invented one) for the
+  // write-side intent too, so a local file's shape never diverges from what a plain pull produces -
+  // edit that field to `true` locally to request a publish/deploy on the next push. Fires the
+  // corresponding one-off API call (publishVersion/deploy) and returns its raw response, or
+  // undefined when the flag isn't set (nothing to do). Mirrors auth0-deploy-cli's
+  // actionModules.ts/actions.ts processChanges step, folded into the per-record push itself instead
+  // of a separate end-of-batch pass - see pushEntity.ts's pushSingleFile/importSingleFile for the
+  // call site, and fetchLatestRecord there for how the field's real value gets written back
+  // afterward (success or failure) instead of staying a stale pre-publish snapshot.
   publishAfterWrite?(
     api: Auth0ManagementApiClient,
     id: string,
@@ -178,7 +188,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.actions.update(id, body as unknown as UpdateActionParams),
     delete: (api, id) => api.actions.delete(id),
     publishAfterWrite: async (api, id, record) => {
-      if (record.deployed !== true) return undefined;
+      if (record.all_changes_deployed !== true) return undefined;
       return (await api.actions.deploy(id)) as unknown as Record<string, unknown>;
     },
     identifierField: "id",
@@ -195,6 +205,21 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // Always the same file - there's only ever one record, and no record field to derive a name
     // from (unlike clients/actions/action-modules, which use their own `name`).
     fileName: () => "settings",
+  },
+  {
+    name: "universal-login-template",
+    isSingleton: true,
+    get: (api) => api.universalLoginTemplate.get(),
+    update: (api, _id, body) =>
+      api.universalLoginTemplate.update(
+        body as unknown as UpdateUniversalLoginTemplateParams
+      ),
+    // The template body is real Liquid/HTML source, same reasoning as actions/action-modules'
+    // own "code" - too large and too markup-like to want reviewing as a JSON string.
+    codeField: "body",
+    codeFileExtension: ".liquid",
+    // Always the same file - there's only ever one record, matching settings' own convention.
+    fileName: () => "template",
   },
   {
     name: "mfa",

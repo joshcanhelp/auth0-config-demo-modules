@@ -41,6 +41,16 @@ const fakeActionEntity: EntityDefinition = {
   fileName: (record) => String(record.name),
 };
 
+const fakeTemplateEntity: EntityDefinition = {
+  name: "universal-login-template",
+  isSingleton: true,
+  get: async () => ({}),
+  update: async () => ({}),
+  codeField: "body",
+  codeFileExtension: ".liquid",
+  fileName: () => "template",
+};
+
 describe("writeEntityRecord", () => {
   let dir: string;
 
@@ -231,6 +241,24 @@ describe("codeField sidecar round-trip", () => {
 
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ id: "abc123", name: "New Action" });
+  });
+
+  it("uses codeFileExtension for the sidecar file name when set, instead of the .js default", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    await writeEntityRecord(dir, fakeTemplateEntity, {
+      body: "<!DOCTYPE html>...",
+    });
+
+    expect(
+      await readFile(
+        join(dir, "universal-login-template", "template", "body.liquid"),
+        "utf-8"
+      )
+    ).toBe("<!DOCTYPE html>...");
+    expect(await readEntityRecord(dir, fakeTemplateEntity, "template")).toEqual({
+      body: "<!DOCTYPE html>...",
+    });
   });
 });
 

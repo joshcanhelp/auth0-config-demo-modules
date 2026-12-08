@@ -18,6 +18,23 @@ supporting a deploy-at-creation flag that `update` doesn't.
   as `deploy()` in `index.ts`. `create-action.ts` can skip the extra call via its own `deploy: true`
   flag; `update-action.ts` has no equivalent, so an update to an already-bound action needs an
   explicit `deploy()` afterward to actually take effect.
+- **`deploy()` waits for the build to finish.** A deploy called right after create/update can hit
+  Auth0 while the action's code is still being built - the API rejects it with a "must be in the
+  'built' state" error until the build completes. `deploy()` retries on that specific error every
+  2s for up to 2 minutes (`DEPLOY_RETRY_DELAY_MS`/`DEPLOY_MAX_RETRIES`) before giving up, mirroring
+  `auth0-deploy-cli`'s own `ActionHandler.deployAction` wait loop.
+- **`all_changes_deployed` is also the push-side deploy trigger, same as actions-modules'
+  `all_changes_published`.** `packages/tenant-config`'s `entityRegistry.ts` calls `deploy()` on
+  push/import whenever a local record's `all_changes_deployed` is `true` - reusing the real,
+  read-only field the API already returns rather than inventing a separate local-only flag, so a
+  pulled/pushed file's shape never diverges from what a plain `pull` produces. `create-action.ts`/
+  `update-action.ts` already strip it on write (it's genuinely read-only), so it's never sent back
+  as a literal field - only `deploy()`'s own dedicated call acts on it. Because `update()`'s own
+  response is a pre-deploy snapshot, `packages/tenant-config/src/pushEntity.ts`'s
+  `settleAfterPublish` re-fetches via `get()` after calling `deploy()` - success or failure - so
+  what lands in local config is the real current state (`status`, `all_changes_deployed`), not a
+  stale or invented one; see that file for the full reasoning, including what happens when a
+  deploy fails or times out.
 - **No live secret to strip on read**, same as actions-modules - `secrets` only ever returns
   `{ name, updated_at }` (confirmed by a real pulled action, 2026-11-24). `exportFields.ts` strips
   both `current_version` and `deployed_version` (each a full duplicate of the currently
@@ -51,7 +68,7 @@ supporting a deploy-at-creation flag that `update` doesn't.
 
 ## Not yet built
 
-Triggers (`/actions/triggers`, `/actions/triggers/:id/bindings`) - a distinct resource from
-Actions themselves, no create/delete, only mutable bindings. Planned as a separate
-`management-api/triggers/` (or `actions-triggers/`) directory once this entity and
-actions-modules are both wired into `packages/tenant-config`.
+Trigger bindings are partially built - see `../triggers/README.md`: it covers listing/updating a
+trigger's bindings (what `packages/tenant-config/src/reconcileTriggerBindings.ts` needs to keep a
+deployed action bound to its triggers on push), but not trigger metadata itself
+(`GET /actions/triggers`, the list of valid trigger types) - not needed yet.

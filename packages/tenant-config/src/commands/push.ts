@@ -27,6 +27,7 @@ import {
   pushSingleFile,
 } from "../pushEntity.js";
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
+import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 
 interface PushOptions {
@@ -69,6 +70,24 @@ async function reportModulePublishes(
   }
 }
 
+// Reconciles trigger bindings for every "actions" push/import that just deployed - a no-op list
+// for every other entity. `publishes` already only contains records whose publishAfterWrite
+// actually ran (i.e. were locally marked `all_changes_deployed: true`), so no extra filtering is
+// needed here - see reconcileTriggerBindings.ts's reconcileActionTriggerBindings for the add-only
+// binding logic itself.
+async function reportActionTriggerBindings(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  prompts: PromptSession,
+  entity: EntityDefinition,
+  publishes: { baseFileName: string; response: Record<string, unknown> }[]
+): Promise<void> {
+  if (entity.name !== "actions") return;
+  for (const { baseFileName } of publishes) {
+    await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
+  }
+}
+
 async function pushAndReport(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -94,6 +113,7 @@ async function pushAndReport(
     await confirmAndRemoveMissingRecord(prompts, tenantDir, entity, baseFileName);
   }
   await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
+  await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
 }
 
 // Shared by --file and the interactive "specific file" picker.
@@ -122,6 +142,9 @@ async function pushSingleFileOrConfirmDeletion(
         [{ baseFileName, response: published }],
         skipConfirm
       );
+      await reportActionTriggerBindings(api, tenantDir, prompts, entity, [
+        { baseFileName, response: published },
+      ]);
     }
   } catch (err) {
     if (err instanceof ManagementApiError && err.status === 404) {
@@ -149,6 +172,7 @@ async function importForEntity(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
     await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
+    await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
     return;
   }
 
@@ -173,6 +197,7 @@ async function importForEntity(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
     await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
+    await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
     return;
   }
 
@@ -187,6 +212,9 @@ async function importForEntity(
       [{ baseFileName: choice, response: published }],
       skipConfirm
     );
+    await reportActionTriggerBindings(api, tenantDir, prompts, entity, [
+      { baseFileName: choice, response: published },
+    ]);
   }
 }
 

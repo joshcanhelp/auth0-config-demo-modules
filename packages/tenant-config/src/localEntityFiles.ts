@@ -23,6 +23,13 @@ function metadataFilePath(
     : join(tenantDir, entity.name, `${baseFileName}.json`);
 }
 
+// The sidecar's own filename - "code.js" for actions/action-modules (entity.codeField "code",
+// entity.codeFileExtension left at its ".js" default), "body.liquid" for universal-login-template
+// (codeField "body", codeFileExtension ".liquid").
+function codeSidecarFileName(entity: EntityDefinition): string {
+  return `${entity.codeField}${entity.codeFileExtension ?? ".js"}`;
+}
+
 // A record's filename is set once, the first time it's written locally, and never changes after
 // that - entity.fileName(record) (a client's .name, say) only runs on that first write. Every
 // later write passes `previousBaseFileName` so the record keeps living at the same path no matter
@@ -32,11 +39,12 @@ function metadataFilePath(
 //
 // When entity.codeField is set (actions, action-modules), that field's value is the Management
 // API's real inline source - too large and too code-like to want reviewing as a JSON string. It's
-// written out to a sidecar code.js next to metadata.json instead (same directory - see
+// written out to a sidecar file next to metadata.json instead (same directory - see
 // metadataFilePath above), with the JSON holding a tenantDir-relative path in its place
-// (./<entity.name>/<baseFileName>/code.js) purely for human readability (git diffs, etc.) - nothing
-// reads that string back to find the sidecar (see readEntityRecord), since it can't be kept in
-// sync with a directory someone renamed by hand outside this tool.
+// (./<entity.name>/<baseFileName>/<sidecar file name> - see codeSidecarFileName above) purely for
+// human readability (git diffs, etc.) - nothing reads that string back to find the sidecar (see
+// readEntityRecord), since it can't be kept in sync with a directory someone renamed by hand
+// outside this tool.
 export async function writeEntityRecord(
   tenantDir: string,
   entity: EntityDefinition,
@@ -49,7 +57,7 @@ export async function writeEntityRecord(
 
   let toWrite = record;
   if (entity.codeField && typeof record[entity.codeField] === "string") {
-    const relativePath = `./${entity.name}/${baseFileName}/code.js`;
+    const relativePath = `./${entity.name}/${baseFileName}/${codeSidecarFileName(entity)}`;
     await writeFile(join(tenantDir, relativePath), record[entity.codeField] as string);
     toWrite = { ...record, [entity.codeField]: relativePath };
   }
@@ -104,7 +112,12 @@ export async function readEntityRecord(
   const record = JSON.parse(await readFile(filePath, "utf-8")) as Record<string, unknown>;
 
   if (entity.codeField && typeof record[entity.codeField] === "string") {
-    const codePath = join(tenantDir, entity.name, baseFileName, "code.js");
+    const codePath = join(
+      tenantDir,
+      entity.name,
+      baseFileName,
+      codeSidecarFileName(entity)
+    );
     record[entity.codeField] = await readFile(codePath, "utf-8");
   }
 

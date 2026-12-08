@@ -215,3 +215,10 @@ to additionally wire in.
   note: action module version numbers need to be pulled down after deployment and reconciled with
   the local module file - parked, not designed.~~ Built 2026-12-06 - see that README's "Version
   reconciliation" section and `packages/tenant-config/src/reconcileModuleVersion.ts`.
+- ~~`actions/README.md`'s "Not yet built" named triggers (`/actions/triggers/:id/bindings`) as a
+  gap - parked, not designed.~~ Built 2026-12-08, bindings only (not trigger metadata) - see
+  `triggers/README.md` and `packages/tenant-config/src/reconcileTriggerBindings.ts`. Deliberately
+  add-only: an action's `all_changes_deployed` only describes build/deploy status, not binding
+  intent (the live `Action` type has no "is this bound" field at all), so this never removes a
+  binding on its own - confirmed with the user rather than porting the legacy
+  `src/deploy/buildTriggers.ts`'s own add-and-remove behavior as-is.

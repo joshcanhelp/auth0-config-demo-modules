@@ -107,8 +107,8 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
   actually exists under `packages/core/src/management-api/` (today: `clients`, `action-modules`,
-  `actions`, `settings`, and `mfa`). A new entity becomes pullable by adding one entry there once
-  its management-api module exists.
+  `actions`, `settings`, `universal-login-template`, and `mfa`). A new entity becomes pullable by
+  adding one entry there once its management-api module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
   again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
   (skipped if only one exists).
