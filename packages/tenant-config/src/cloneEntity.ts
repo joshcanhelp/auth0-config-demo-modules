@@ -125,10 +125,12 @@ export interface ClonedFile {
 
 // Clones one record from an existing tenant's local files into a brand-new tenant directory -
 // same baseFileName both sides, so a codeField entity's sidecar code.js (readEntityRecord/
-// writeEntityRecord already round-trip that) lands unchanged. identifierField is stripped so the
-// copy reads as a brand-new, never-pushed record (what findNewLocalFiles/importSingleFile already
-// expect) instead of a dangling reference to the source tenant's own record, and
-// entity.clearArraysOnClone (when set) is reset to [] so nothing stale carries over either -
+// writeEntityRecord already round-trip that) lands unchanged. For an entity that supports create()
+// (most of them), identifierField is stripped so the copy reads as a brand-new, never-pushed
+// record (what findNewLocalFiles/importSingleFile already expect) instead of a dangling reference
+// to the source tenant's own record - see cloneSingleFile's own comment on why an entity with no
+// create() skips this. entity.clearArraysOnClone (when set) is reset to [] so nothing stale
+// carries over either -
 // every other tenant-managed field (created_at, status, etc.) is left as-is, since entity.create
 // already strips those itself at import time (see e.g. buildCreateClientRequest in
 // packages/core/src/management-api/clients/create-client.ts), so clone doesn't need to duplicate
@@ -142,14 +144,20 @@ export async function cloneSingleFile(
   baseFileName: string
 ): Promise<ClonedFile> {
   const record = await readCloneSourceRecord(sourceTenantDir, entity, baseFileName);
-  // A singleton has no identifierField to strip - it always exists on any tenant, source and
-  // destination alike, so there's no "tenant-specific id" to worry about carrying over.
-  const withoutIdentifier = stripFields(
-    record,
-    entity.identifierField ? [entity.identifierField] : [],
-    "clone",
-    "tenant-specific - cloning into a new tenant"
-  );
+  // An entity with no create() (a true singleton, which also has no identifierField to strip -
+  // or mfa/prompts-partials, whose identifierField is a fixed, structural value like "login" or
+  // "settings" rather than a server-assigned, tenant-specific one) always exists on any tenant,
+  // source and destination alike - there's nothing to manufacture a "new, not yet pushed" record
+  // out of, since it could never actually be created afterward. Clone copies these straight
+  // across, identifier included, instead of stripping something push/import has no way to refill.
+  const withoutIdentifier = entity.create
+    ? stripFields(
+        record,
+        entity.identifierField ? [entity.identifierField] : [],
+        "clone",
+        "tenant-specific - cloning into a new tenant"
+      )
+    : record;
   const cleaned = clearArrayFields(withoutIdentifier, entity.clearArraysOnClone ?? []);
   const filePath = await writeEntityRecord(destTenantDir, entity, cleaned, baseFileName);
   return { filePath, placeholderNames: findPlaceholderNames(cleaned) };

@@ -46,6 +46,18 @@ const fakeSingletonEntity: EntityDefinition = {
   fileName: () => "settings",
 };
 
+// Mirrors mfa/prompts-partials - a non-singleton with a synthetic identifierField, but no
+// create() (and no delete() either, though that's not clone's concern) - its "id" is a fixed,
+// structural value (which sub-resource, which prompt), not a server-assigned, tenant-specific one.
+const fakeNoCreateEntity: EntityDefinition = {
+  name: "mfa",
+  list: async () => [],
+  get: async () => ({}),
+  update: async (_api, _id, body) => body,
+  identifierField: "id",
+  fileName: (record) => String(record.id),
+};
+
 describe("cloneSingleFile", () => {
   let sourceDir: string;
   let destDir: string;
@@ -495,5 +507,38 @@ describe("cloneSingleFile with a singleton entity", () => {
     expect(filePath).toBe(join(destDir, "settings", "settings.json"));
     const written = JSON.parse(await readFile(filePath, "utf-8"));
     expect(written).toEqual({ friendly_name: "Apivant" });
+  });
+});
+
+describe("cloneSingleFile with an entity that has no create()", () => {
+  let sourceDir: string;
+  let destDir: string;
+
+  afterEach(async () => {
+    await rm(sourceDir, { recursive: true, force: true });
+    await rm(destDir, { recursive: true, force: true });
+  });
+
+  it("keeps identifierField instead of stripping it - there's no create() to ever refill it", async () => {
+    sourceDir = await mkdtemp(join(tmpdir(), "clone-source-"));
+    destDir = await mkdtemp(join(tmpdir(), "clone-dest-"));
+    await mkdir(join(sourceDir, "mfa"), { recursive: true });
+    await writeFile(
+      join(sourceDir, "mfa", "settings.json"),
+      JSON.stringify({ id: "settings", mfa_session_inactivity_timeout: 3600 })
+    );
+
+    const { filePath } = await cloneSingleFile(
+      sourceDir,
+      destDir,
+      fakeNoCreateEntity,
+      "settings"
+    );
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "settings",
+      mfa_session_inactivity_timeout: 3600,
+    });
   });
 });

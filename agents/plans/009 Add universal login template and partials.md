@@ -193,16 +193,35 @@ actual files before acting on anything below.
 - `packages/tenant-config/README.md` updated (entity list, a short explanatory paragraph mirroring
   `mfa`'s own).
 
-## Gap found, not yet fixed: `clone`/`delete` assume every non-singleton entity has create()/delete()
+## Gap found: `clone`/`delete` assumed every non-singleton entity has create()/delete()
 
 Found 2026-12-08 while tracing the `watch` bug above and double-checking every other place that
 branches on entity shape - **not caused by this session's work, and not unique to
 `prompts-partials`**. `mfa` (added before this project) already has the exact same shape - a
 non-singleton with a synthetic `identifierField`, `list()`/`get()`/`update()`, but no `create()` or
 `delete()` - and hits the same gap. Confirmed by reading the code, not by reproducing a crash
-against a real tenant - this is a latent risk, not a reported incident.
+against a real tenant - this was (is, for the delete half) a latent risk, not a reported incident.
 
-- **`entityRegistry.ts`'s own doc comment for `delete` is now simply wrong**: "Every non-singleton
+**`clone` half - fixed 2026-12-08.** `cloneEntity.ts`'s `cloneSingleFile` always stripped
+`entity.identifierField` ("tenant-specific - cloning into a new tenant"). That's correct for a
+server-assigned id (`client_id`) but was wrong for `mfa`/`prompts-partials`'s synthetic id - it
+isn't tenant-specific at all, it's a fixed, structural value (which MFA sub-resource, which prompt
+name) that's equally valid on any tenant. Stripping it left a cloned local file with no `id`, so
+`isExistingRecord` saw it as "new" - push then tried `--import`, which calls
+`entity.create!(api, resolved)` - undefined, a `TypeError` at runtime.
+
+The user's own framing resolved this cleanly: **clone an entity with no `create()` the same way it
+already copies a true singleton straight across** - don't strip the identifier, since there's
+nothing that could ever recreate the record afterward anyway. No new `EntityDefinition` flag
+needed - `!entity.create` already picks out exactly the right set (every true singleton already
+has no `create()`, same as `mfa`/`prompts-partials`), so `cloneSingleFile` now skips
+`stripFields` entirely whenever `entity.create` is undefined, copying the record (identifier
+included) straight across. Test: `cloneEntity.test.ts`'s new
+`describe("cloneSingleFile with an entity that has no create()", ...)`.
+
+**`delete` half - still open.** Not the same fix, and not resolved yet:
+
+- **`entityRegistry.ts`'s own doc comment for `delete` is still wrong**: "Every non-singleton
   entity module has its own delete already at the management-api layer, so this is only optional
   for a singleton." `mfa` and `prompts-partials` are both non-singleton and both lack `delete()`.
 - **`deleteEntity.ts`'s `deleteRemoteRecords` and `deleteSingleFile` both assume the same thing** -
@@ -219,20 +238,13 @@ against a real tenant - this is a latent risk, not a reported incident.
   computes it as "orphaned," prompts to confirm, and then crashes mid-loop in
   `deleteRemoteRecords` - after some records in the batch may have already been deleted
   successfully, since it's a sequential loop, not all-or-nothing.
-- **`clone` has a related but different problem**: `cloneEntity.ts`'s `cloneSingleFile` always
-  strips `entity.identifierField` ("tenant-specific - cloning into a new tenant"). That's correct
-  for a server-assigned id (`client_id`) but wrong for `mfa`/`prompts-partials`'s synthetic id - it
-  isn't tenant-specific at all, it's a fixed, structural value (which MFA sub-resource, which
-  prompt name) that's equally valid on any tenant. Stripping it leaves a cloned local file with no
-  `id`, so `isExistingRecord` sees it as "new" - push then tries `--import`, which calls
-  `entity.create!(api, resolved)` - undefined again, same crash shape, just reached via a different
-  path (clone → import, instead of delete directly).
-- **Not fixed this session** - this came up while writing up what changed, not while actively
-  working a reported bug, and the right fix is a real design question (not sketched here in detail
-  since it wasn't decided): something like a new way to tell `delete.ts`/`cloneEntity.ts` "this
-  entity's records always exist, the same way a singleton's one record always exists - don't try to
-  create or delete them, only ever update" - which might be its own `EntityDefinition` flag, or
-  might just be "exclude from clone/delete entities with no `create`/`delete`, the same way
-  `isSingleton` entities are already excluded from delete's orphan-scan." Whoever picks this up:
-  check both `mfa` and `prompts-partials` are covered, not just `prompts-partials`, and update
-  `entityRegistry.ts`'s own now-stale comment on `delete` either way.
+- The same `!entity.create` insight that fixed `clone` doesn't translate directly here - `delete`
+  needs the mirror flag (`!entity.delete`), and the fix itself is a bigger shape change: `delete.ts`
+  already has a whole parallel code path for "nothing to delete remotely, only `--file` makes
+  sense" (what a singleton gets - see `deleteOrphansAndReport`'s own assert and the `!e.isSingleton`
+  filters). An entity with no `delete()` needs that same treatment without actually being a
+  singleton - excluded from the `--all`/`--entity`/interactive "entity"/"all" orphan-scan modes the
+  same way singletons already are, with `--file` (`deleteSingleFile`) only ever doing the "remove
+  the local file, nothing remote" half it already does for a singleton. Whoever picks this up:
+  check both `mfa` and `prompts-partials` are covered, not just `prompts-partials`, and fix
+  `entityRegistry.ts`'s own still-stale comment on `delete` at the same time.
