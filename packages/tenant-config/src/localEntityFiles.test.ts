@@ -330,6 +330,43 @@ describe("nestedCodeFields sidecar round-trip", () => {
     });
   });
 
+  it("removes the whole directory instead of writing an empty metadata.json when the record has no content left", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await writeEntityRecord(dir, fakePartialsEntity, {
+      id: "login",
+      login: { "form-content-end": "{{ one }}" },
+    });
+    await expect(
+      access(join(dir, "prompts-partials", "login", "metadata.json"))
+    ).resolves.toBeUndefined();
+
+    await writeEntityRecord(dir, fakePartialsEntity, { id: "login" });
+
+    await expect(access(join(dir, "prompts-partials", "login"))).rejects.toThrow();
+  });
+
+  it("treats a record with only empty screen objects as having no content either", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    await writeEntityRecord(dir, fakePartialsEntity, { id: "login", login: {} });
+
+    await expect(access(join(dir, "prompts-partials", "login"))).rejects.toThrow();
+  });
+
+  it("leaves other prompts' directories alone when one is emptied", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await writeEntityRecord(dir, fakePartialsEntity, {
+      id: "signup",
+      signup: { "form-content-end": "{{ keep me }}" },
+    });
+
+    await writeEntityRecord(dir, fakePartialsEntity, { id: "login" });
+
+    await expect(
+      access(join(dir, "prompts-partials", "signup", "metadata.json"))
+    ).resolves.toBeUndefined();
+  });
+
   it("reads from the real directory structure, not metadata.json's stored paths", async () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
     await mkdir(join(dir, "prompts-partials", "login", "login"), { recursive: true });

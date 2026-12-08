@@ -109,6 +109,19 @@ async function readNestedCodeFieldsTree(
   return result;
 }
 
+// True when `value` (or anything nested under it) is a real inline-source string - what tells a
+// nestedCodeFields record apart from one that's been cleared out entirely (every screen/insertion
+// point removed), which writeEntityRecord treats as "nothing left to show locally" rather than
+// writing an empty metadata.json. Any string counts, even "" - an explicit (if blank) value is
+// still a configured insertion point, not an absent one.
+function hasAnyCodeContent(value: unknown): boolean {
+  if (typeof value === "string") return true;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.values(value).some(hasAnyCodeContent);
+  }
+  return false;
+}
+
 // A record's filename is set once, the first time it's written locally, and never changes after
 // that - entity.fileName(record) (a client's .name, say) only runs on that first write. Every
 // later write passes `previousBaseFileName` so the record keeps living at the same path no matter
@@ -132,6 +145,24 @@ export async function writeEntityRecord(
 ): Promise<string> {
   const baseFileName = previousBaseFileName ?? entity.fileName(record);
   const filePath = metadataFilePath(tenantDir, entity, baseFileName);
+
+  // A nestedCodeFields record with nothing left under it (every screen/insertion point cleared,
+  // whether by emptying every local file before a push or by a pull that comes back empty) gets
+  // its whole directory removed instead of a lingering metadata.json with no real content - so the
+  // local tree only ever shows a directory for a partial that's actually configured.
+  if (
+    entity.nestedCodeFields &&
+    !Object.entries(record).some(
+      ([key, value]) => key !== entity.identifierField && hasAnyCodeContent(value)
+    )
+  ) {
+    await rm(join(tenantDir, entity.name, baseFileName), {
+      recursive: true,
+      force: true,
+    });
+    return filePath;
+  }
+
   await mkdir(dirname(filePath), { recursive: true });
 
   let toWrite = record;

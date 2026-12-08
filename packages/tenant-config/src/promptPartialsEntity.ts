@@ -44,6 +44,14 @@ async function fetchPromptPartialsRecord(
   return { id, ...(await api.promptPartials.get(id)) };
 }
 
+// A prompt with nothing configured doesn't always 404 - the endpoint can also answer 200 with an
+// empty body (confirmed by auth0-deploy-cli's own handler, which runs every get() response
+// through lodash's isEmpty() for exactly this reason). `record` is already `{ id, ...screens }` at
+// this point, so "empty" is just "nothing beyond id".
+function isUnconfiguredPartialsRecord(record: Record<string, unknown>): boolean {
+  return Object.keys(record).length <= 1;
+}
+
 // One record per prompt that actually has partials configured - what pullEntity.ts's bulk pull
 // calls for the "prompts-partials" entity. Fetched in parallel since these are independent GET
 // calls with no relationship to each other.
@@ -53,7 +61,12 @@ export async function listPromptPartialsRecords(
   const results = await Promise.all(
     PROMPT_PARTIAL_NAMES.map(async (id) => {
       try {
-        return await fetchPromptPartialsRecord(api, id);
+        const record = await fetchPromptPartialsRecord(api, id);
+        if (isUnconfiguredPartialsRecord(record)) {
+          debugLog(`[prompts-partials] skipping "${id}" - no partials configured`);
+          return null;
+        }
+        return record;
       } catch (err) {
         if (isUnconfiguredPartialsError(err)) {
           debugLog(

@@ -58,6 +58,17 @@ describe("listPromptPartialsRecords", () => {
     );
   });
 
+  it("skips a prompt that answers 200 with nothing configured (not just a 404)", async () => {
+    const api = fakeApi({
+      get: async (id) => (id === "passkeys" ? {} : { login: {} }),
+    });
+
+    const records = await listPromptPartialsRecords(api);
+
+    expect(records).toHaveLength(9);
+    expect(records.some((r) => r.id === "passkeys")).toBe(false);
+  });
+
   it("skips a prompt that 404s (no partials configured) instead of failing", async () => {
     const api = fakeApi({
       get: async (id) => {
