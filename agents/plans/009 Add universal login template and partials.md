@@ -102,7 +102,12 @@ actual files before acting on anything below.
   `get()` once per prompt name in parallel, same shape as `mfaEntity.ts`'s own `listMfaRecords`. A
   prompt with nothing configured 404s on `get()` rather than erroring - skipped on `list()` (same
   `isUnconfiguredPartialsError` pattern as `mfa`'s 404/403 skip, and as `universal-login-template`'s
-  own 404 handling), re-thrown as a real error from a single-file pull/push.
+  own 404 handling), re-thrown as a real error from a single-file pull/push. **It doesn't always
+  404, though** - confirmed via `auth0-deploy-cli`'s own `PromptsHandler`, which runs every
+  `get()` response through lodash's `isEmpty()` before treating it as real content, implying the
+  endpoint can also answer 200 with an empty body. `isUnconfiguredPartialsRecord` (just "nothing
+  beyond the synthesized `id`") catches that case in `list()` too, so bulk pull skips it the same
+  way it skips a 404.
 - **Nested content, several sidecars per record - new `EntityDefinition` mechanism.** A partials
   response is a nested object (`{ "<screen>": { "<insertion-point>": "<liquid>" } }`), not the one
   flat string the existing `codeField` mechanism handles. Added `nestedCodeFields?: boolean`
@@ -139,9 +144,26 @@ actual files before acting on anything below.
   project's own pull/push flow (partials push directly per prompt now, no aggregated
   `partials.json`). It still exists at `src/deploy/buildPromptPartials.ts` for whatever
   deploy-CLI-facing flow depends on it - don't assume it's dead code.
+- **Empty directories are cleaned up, not left behind** (added 2026-12-08, per user request - "only
+  keep the directory if the partial is being used"). `writeEntityRecord` checks, for any
+  `nestedCodeFields` entity, whether the record it's about to write has any real content left
+  anywhere under it (`hasAnyCodeContent` - recursively true for any string, even `""`, false
+  otherwise) besides `identifierField`. If not, it removes the whole
+  `<entity>/<baseFileName>/` directory (`metadata.json` and every sidecar) instead of writing an
+  empty shell, and skips the write entirely. This covers both directions: a push that empties out
+  every local `.liquid` file for a prompt (readEntityRecord already only sends what's really still
+  on disk, so the API response comes back with nothing left either), and a pull/single-file-refresh
+  that comes back 200-but-empty (see `isUnconfiguredPartialsRecord` above). Deliberately scoped to
+  "fully emptied" only, not partial reductions (removing one insertion point but not all) - that
+  case needs no extra handling, since reading already walks the real directory rather than trusting
+  JSON, so a file the user deleted by hand is already gone from what gets pushed; there's no orphan
+  to clean up. This lives in the shared `localEntityFiles.ts` mechanism, not
+  `promptPartialsEntity.ts` - any future `nestedCodeFields` entity gets it for free.
 - Tests: `prompts-partials/index.test.ts`, `promptPartialsEntity.test.ts`,
   `entityRegistry.test.ts`'s own `describe("prompts-partials", ...)` block, and
   `localEntityFiles.test.ts`'s `nestedCodeFields sidecar round-trip` describe block (including a
-  dedicated test proving a read ignores a deliberately stale path in metadata.json).
+  dedicated test proving a read ignores a deliberately stale path in metadata.json, and three tests
+  for the empty-directory cleanup: fully emptied, empty-but-present screen objects, and that
+  emptying one prompt leaves a sibling prompt's directory alone).
 - `packages/tenant-config/README.md` updated (entity list, a short explanatory paragraph mirroring
   `mfa`'s own).

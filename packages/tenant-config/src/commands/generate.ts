@@ -9,8 +9,10 @@ import { handleAction } from "../generate/entity-handlers/actions.js";
 import { handleClient } from "../generate/entity-handlers/clients.js";
 import { handleGrant } from "../generate/entity-handlers/grants.js";
 import { handleLogStream } from "../generate/entity-handlers/logStreams.js";
+import { handlePromptPartial } from "../generate/entity-handlers/promptPartials.js";
 import { handleSolution } from "../generate/entity-handlers/solutions.js";
 import { handleTokenExchangeProfile } from "../generate/entity-handlers/tokenExchangeProfiles.js";
+import { handleUniversalLoginTemplate } from "../generate/entity-handlers/universalLoginTemplate.js";
 import { getTemplateTypes, getTemplatesForType } from "../generate/templateSelection.js";
 import { resolveTenantDomain } from "../resolveTenantDomain.js";
 
@@ -20,13 +22,25 @@ interface GenerateOptions {
   import: boolean;
 }
 
+// Every entity type with built-in defaults that work with no templates directory at all - each
+// builds its own list of what to offer rather than one read purely from a template directory (see
+// generate/entity-handlers/promptPartials.ts and universalLoginTemplate.ts).
+const BUILT_IN_TYPES = ["Partial", "ULP Template"];
+
 // Templates live in a separate, privately-cloned repo - this assumes it's checked out as a
 // sibling of this project's own directory. --dir overrides that for a different checkout location.
-function resolveTemplatesDir(dirOption?: string): string {
+// Returns undefined, rather than asserting, when the default location simply doesn't exist (no
+// sibling repo checked out) - every type but the ones in BUILT_IN_TYPES still requires a real
+// templates directory, just not up front before the entity-type picker even runs. An explicitly
+// passed --dir that doesn't exist is still a real error, not a "no sibling repo" situation.
+function resolveTemplatesDir(dirOption?: string): string | undefined {
   const templatesDir = dirOption
     ? resolve(process.cwd(), dirOption)
     : resolve(process.cwd(), "..", "auth0-templates", "templates");
-  assert(existsSync(templatesDir), `No templates directory found at: ${templatesDir}`);
+  if (!existsSync(templatesDir)) {
+    assert(!dirOption, `No templates directory found at: ${templatesDir}`);
+    return undefined;
+  }
   return templatesDir;
 }
 
@@ -37,10 +51,14 @@ async function runGenerate(
   assert(!options.import, "--import is not implemented yet.");
 
   const templatesDir = resolveTemplatesDir(options.dir);
-  const templateNames = readdirSync(templatesDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-    .map((entry) => entry.name);
-  assert(templateNames.length > 0, `No templates found in ${templatesDir}`);
+  const templateNames = templatesDir
+    ? readdirSync(templatesDir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+        .map((entry) => entry.name)
+    : [];
+  if (templatesDir) {
+    assert(templateNames.length > 0, `No templates found in ${templatesDir}`);
+  }
 
   const tenantsRoot = join(process.cwd(), "tenants");
   const { tenantDir } = await resolveTenantDirectory(
@@ -49,10 +67,36 @@ async function runGenerate(
     options.tenant
   );
 
+  const types = Array.from(
+    new Set([...BUILT_IN_TYPES, ...getTemplateTypes(templateNames)])
+  );
   const type = await prompts.select(
     "Select an entity type:",
-    getTemplateTypes(templateNames).map((type) => ({ label: type, value: type }))
+    types.map((type) => ({ label: type, value: type }))
   );
+
+  if (type === "Partial") {
+    const partialTemplateNames = templateNames.filter(
+      (name) => name.split(" > ")[0] === "Partial"
+    );
+    await handlePromptPartial(tenantDir, templatesDir, partialTemplateNames, prompts);
+    return;
+  }
+
+  if (type === "ULP Template") {
+    const ulpTemplateNames = templateNames.filter(
+      (name) => name.split(" > ")[0] === "ULP Template"
+    );
+    await handleUniversalLoginTemplate(
+      tenantDir,
+      templatesDir,
+      ulpTemplateNames,
+      prompts
+    );
+    return;
+  }
+
+  assert(templatesDir, `No templates directory found - "${type}" requires one.`);
   const selected = await prompts.select(
     "Select a template:",
     getTemplatesForType(templateNames, type)

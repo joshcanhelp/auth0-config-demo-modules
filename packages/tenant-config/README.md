@@ -155,7 +155,11 @@ nested `{ <screen>: { <insertion point>: "<liquid>" } }` object, potentially hol
 independent Liquid strings per record - each one is written to/read from its own `.liquid` sidecar
 file under `tenants/<tenant>/prompts-partials/<prompt>/<screen>/<insertion point>.liquid`, rather
 than inlined into JSON (`entityRegistry.ts`'s `nestedCodeFields`). A prompt with nothing configured
-yet 404s on pull rather than erroring, same as `universal-login-template`.
+doesn't always 404 - it can also answer 200 with an empty body - so both are treated as "nothing to
+pull" the same way. Only a prompt with real content configured gets a local directory at all: once
+a push (or a pull) leaves a prompt with no screens/insertion points left, its whole directory -
+`metadata.json` and every `.liquid` file under it - is removed rather than left behind empty, so
+the local file tree only ever shows a directory for a partial that's actually in use.
 
 What you end up with, after `init` and a `pull`:
 
@@ -181,13 +185,41 @@ from `.env` (for a `Grant` template's `audience`), never writes to Auth0 itself.
 - `--tenant <name>` - skips interactive tenant selection.
 - `--dir <path>` - directory to read templates from. Templates live in a separate, privately-cloned
   repo (`auth0-templates`); without `--dir`, this assumes that repo is checked out as a sibling of
-  the current project directory (`../auth0-templates/templates`).
+  the current project directory (`../auth0-templates/templates`). Only matters for every entity
+  type but `Partial`/`ULP Template` (below) - those work with no templates directory at all, so its
+  absence (the default location not existing) is no longer a hard error up front; an explicitly
+  passed `--dir` that doesn't exist still is.
 - `--import` - declared (matching `003 Restructure.md`'s planned flags) but not implemented;
   `generate` throws clearly if it's passed.
 
 Prompts for an entity type, then a template of that type, then whatever that template needs
 (`generate/entity-handlers/`) - one handler per `Action`/`Client`/`Flow`/`Form`/`Grant`/
 `Solution`/`Token Exchange` template type.
+
+`Partial` (for `prompts-partials`, see `pull`'s own section above) is the one entity type with
+built-in defaults - prompts for a screen, then for an insertion point, and writes an empty
+`.liquid` file at the right place (`tenants/<tenant>/prompts-partials/<prompt>/<screen>/
+<insertion point>.liquid`) ready to edit; nothing presentational to generate generically, so it's
+scaffolding only. Unlike every other type, a generated partial merges into whatever's already
+local for that prompt rather than refusing because the directory already exists - re-running
+`generate > Partial` to add another insertion point to a prompt you're already working on is the
+normal workflow, not a mistake. If a templates directory is also present and defines its own
+`Partial > <screen> > <name>` entry (the convention already in use for a hand-authored bundle of
+one or more real `.liquid` files, e.g. `Partial > Signup > Required fields`), it's offered
+alongside the built-in insertion points for that screen; a same-named entry overrides the matching
+built-in rather than showing both. Picking an existing insertion point that already has local
+content prompts to overwrite rather than silently clobbering it.
+
+`ULP Template` (for `universal-login-template`, also covered under `pull`) is the other entity
+type with a built-in default - a bundled "Starter" option (copied from `auth0-templates`' own
+`ULP Template > Blank`, a minimal `<head>{%- auth0:head -%}</head>`/`<body>{%- auth0:widget
+-%}</body>` skeleton), so generating a
+tenant's first Universal Login template needs no templates directory either. If a templates
+directory defines its own `ULP Template > <name>` entry (reading its content via the same
+`universal_login.json` → `body` pointer convention `auth0-templates` already uses, e.g.
+`ULP Template > Dev panel`), it's offered alongside "Starter"; a same-named entry overrides the
+built-in. Since this entity is a singleton (one template per tenant), picking anything when local
+content already exists prompts to overwrite rather than refusing.
 
 A `Solution > ...` template can include a `solution.json` file listing the other top-level
 templates (by their full `Type > Name`) it's built from. Every referenced template is checked for
