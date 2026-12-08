@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyDefault, parseSelection, type SelectOption } from "./prompts.js";
+import {
+  applyDefault,
+  parseMenuSelection,
+  parseSelection,
+  type SelectOption,
+} from "./prompts.js";
 
 describe("applyDefault", () => {
   it("falls back to the default when the answer is empty", () => {
@@ -30,5 +35,31 @@ describe("parseSelection", () => {
     expect(parseSelection("0", options)).toBeNull();
     expect(parseSelection("3", options)).toBeNull();
     expect(parseSelection("abc", options)).toBeNull();
+  });
+});
+
+describe("parseMenuSelection", () => {
+  const options: SelectOption<string>[] = [
+    { label: "Deploy", value: "deploy" },
+    { label: "Auto-deploy ON", value: "toggle-auto-deploy" },
+    { label: "Validate", value: "validate" },
+  ];
+
+  it("matches an option's first letter, case-insensitive", () => {
+    expect(parseMenuSelection("d", options)).toBe("deploy");
+    expect(parseMenuSelection("D", options)).toBe("deploy");
+    expect(parseMenuSelection("a", options)).toBe("toggle-auto-deploy");
+    expect(parseMenuSelection("V", options)).toBe("validate");
+  });
+
+  it("ignores surrounding whitespace and anything past the first character", () => {
+    expect(parseMenuSelection("  v  ", options)).toBe("validate");
+    expect(parseMenuSelection("deploy", options)).toBe("deploy");
+  });
+
+  it("returns null for a letter matching no option, or an empty answer", () => {
+    expect(parseMenuSelection("z", options)).toBeNull();
+    expect(parseMenuSelection("", options)).toBeNull();
+    expect(parseMenuSelection("   ", options)).toBeNull();
   });
 });

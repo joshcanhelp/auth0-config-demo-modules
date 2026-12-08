@@ -18,6 +18,19 @@ export function parseSelection<T>(answer: string, options: SelectOption<T>[]): T
   return options[index].value;
 }
 
+// menu()'s own selection parsing - by first letter (case-insensitive) rather than by number, to
+// match its "[D]eploy" style options. Matches against each option's own first letter, not a fixed
+// position, so it stays correct as options are added/removed/reordered between redraws.
+export function parseMenuSelection<T>(
+  answer: string,
+  options: SelectOption<T>[]
+): T | null {
+  const letter = answer.trim().toLowerCase().charAt(0);
+  if (!letter) return null;
+  const match = options.find((option) => option.label.charAt(0).toLowerCase() === letter);
+  return match?.value ?? null;
+}
+
 // A single `init` run can ask several questions in sequence. Node's readline interface is built
 // to answer repeated question() calls against one Interface - creating a fresh Interface per
 // question instead loses any input the user (or a piped script) already sent ahead of the prompt
@@ -95,7 +108,10 @@ export class PromptSession {
       return (
         `${resolvedLabel}  ` +
         resolveOptions()
-          .map((option, i) => `(${i + 1}) ${option.label}`)
+          .map(
+            (option) =>
+              `[${option.label.charAt(0).toUpperCase()}]${option.label.slice(1)}`
+          )
           .join("  ") +
         ": "
       );
@@ -105,7 +121,7 @@ export class PromptSession {
     try {
       for (;;) {
         const answer = await this.getInterface().question(buildPromptText());
-        const value = parseSelection(answer, resolveOptions());
+        const value = parseMenuSelection(answer, resolveOptions());
         if (value !== null) return value;
       }
     } finally {

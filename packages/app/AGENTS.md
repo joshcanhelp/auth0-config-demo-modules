@@ -15,4 +15,4 @@ There is a thin `serve.ts` in every client project that pulls in functionality f
 
 ## Development Workflow
 
-Pleaee defer to the AGENTS.md file in the root of this project.
+Please defer to the AGENTS.md file in the root of this project.
