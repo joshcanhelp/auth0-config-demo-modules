@@ -20,6 +20,11 @@ import type { UpdateUniversalLoginTemplateParams } from "auth0-config-demo-modul
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import { getMfaRecord, listMfaRecords, updateMfaRecord } from "./mfaEntity.js";
+import {
+  getPromptPartialsRecord,
+  listPromptPartialsRecords,
+  updatePromptPartialsRecord,
+} from "./promptPartialsEntity.js";
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
 export type Auth0ManagementApiClient = ReturnType<typeof createManagementApiClient>;
@@ -86,9 +91,18 @@ export interface EntityDefinition {
   // ever anything but a plain string.
   codeField?: string;
   // Optional: the sidecar file's extension, including the dot. Only meaningful alongside
-  // codeField - ignored otherwise. Defaults to ".js" (actions/action-modules' "code.js"); a
-  // Liquid-templated entity (universal-login-template) sets ".liquid" instead.
+  // codeField or nestedCodeFields - ignored otherwise. Defaults to ".js" (actions/action-modules'
+  // "code.js"); a Liquid-templated entity (universal-login-template, prompts-partials) sets
+  // ".liquid" instead.
   codeFileExtension?: string;
+  // Optional: true when every field but identifierField holds a nested tree of real inline
+  // source, several levels deep, rather than the one flat string codeField handles - set for
+  // prompts-partials, where a single record can carry several independent Liquid strings (one per
+  // screen/insertion-point). Each string leaf is written to/read from its own sidecar file under
+  // <entity.name>/<baseFileName>/, named by its own path through the record (e.g.
+  // "login/form-content-end.liquid") - see localEntityFiles.ts's writeNestedCodeFields/
+  // readNestedCodeFieldsTree. Mutually exclusive with codeField.
+  nestedCodeFields?: boolean;
   // Optional: true when a record carries a `secrets[]` array whose `value` is write-only - the
   // Management API echoes back `{ name, updated_at }` on create/update, never `value`. Set for
   // actions/action-modules so pushEntity.ts's restoreSecretsValues knows to re-merge each local
@@ -229,6 +243,22 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // Synthetic - see mfaEntity.ts's own comment for why these sub-resources need an id of their
     // own at all.
     identifierField: "id",
+    fileName: (record) => String(record.id),
+  },
+  {
+    name: "prompts-partials",
+    list: (api) => listPromptPartialsRecords(api),
+    get: (api, id) => getPromptPartialsRecord(api, id),
+    update: (api, id, body) => updatePromptPartialsRecord(api, id, body),
+    // Synthetic, same reasoning as "mfa" above - /prompts/{prompt}/partials has no id of its own,
+    // just a fixed prompt name in the path.
+    identifierField: "id",
+    // Each screen's insertion points are real Liquid source - too large and too markup-like to
+    // want reviewing as JSON strings, same reasoning as universal-login-template's own "body". A
+    // single record can carry several of these (one per screen/insertion-point), not just one -
+    // see promptPartialsEntity.ts's own notes.
+    nestedCodeFields: true,
+    codeFileExtension: ".liquid",
     fileName: (record) => String(record.id),
   },
 ];

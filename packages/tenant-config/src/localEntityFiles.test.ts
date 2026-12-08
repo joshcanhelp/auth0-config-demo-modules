@@ -51,6 +51,16 @@ const fakeTemplateEntity: EntityDefinition = {
   fileName: () => "template",
 };
 
+const fakePartialsEntity: EntityDefinition = {
+  name: "prompts-partials",
+  get: async () => ({}),
+  update: async () => ({}),
+  identifierField: "id",
+  nestedCodeFields: true,
+  codeFileExtension: ".liquid",
+  fileName: (record) => String(record.id),
+};
+
 describe("writeEntityRecord", () => {
   let dir: string;
 
@@ -262,6 +272,83 @@ describe("codeField sidecar round-trip", () => {
   });
 });
 
+describe("nestedCodeFields sidecar round-trip", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("writes each insertion point to its own .liquid file, nested under its screen", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    const filePath = await writeEntityRecord(dir, fakePartialsEntity, {
+      id: "login",
+      login: {
+        "form-content-end": "{{ one }}",
+        "form-footer-end": "{{ two }}",
+      },
+    });
+
+    expect(filePath).toBe(join(dir, "prompts-partials", "login", "metadata.json"));
+    expect(
+      await readFile(
+        join(dir, "prompts-partials", "login", "login", "form-content-end.liquid"),
+        "utf-8"
+      )
+    ).toBe("{{ one }}");
+    expect(
+      await readFile(
+        join(dir, "prompts-partials", "login", "login", "form-footer-end.liquid"),
+        "utf-8"
+      )
+    ).toBe("{{ two }}");
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "login",
+      login: {
+        "form-content-end": "./prompts-partials/login/login/form-content-end.liquid",
+        "form-footer-end": "./prompts-partials/login/login/form-footer-end.liquid",
+      },
+    });
+  });
+
+  it("round-trips through write then read back to the original nested Liquid source", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    await writeEntityRecord(dir, fakePartialsEntity, {
+      "id": "signup",
+      "signup": { "form-content-end": "{{ a }}" },
+      "signup-id": { "form-footer-start": "{{ b }}" },
+    });
+
+    expect(await readEntityRecord(dir, fakePartialsEntity, "signup")).toEqual({
+      "id": "signup",
+      "signup": { "form-content-end": "{{ a }}" },
+      "signup-id": { "form-footer-start": "{{ b }}" },
+    });
+  });
+
+  it("reads from the real directory structure, not metadata.json's stored paths", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "prompts-partials", "login", "login"), { recursive: true });
+    await writeFile(
+      join(dir, "prompts-partials", "login", "metadata.json"),
+      JSON.stringify({ id: "login", login: { "form-content-end": "stale/path.liquid" } })
+    );
+    await writeFile(
+      join(dir, "prompts-partials", "login", "login", "form-content-end.liquid"),
+      "{{ real }}"
+    );
+
+    expect(await readEntityRecord(dir, fakePartialsEntity, "login")).toEqual({
+      id: "login",
+      login: { "form-content-end": "{{ real }}" },
+    });
+  });
+});
+
 describe("removeLocalRecord", () => {
   let dir: string;
 
@@ -397,6 +484,14 @@ describe("localFileNames", () => {
     await writeFile(join(dir, "actions", "My Action", "code.js"), "");
 
     expect(await localFileNames(dir, fakeActionEntity)).toEqual(["My Action"]);
+  });
+
+  it("lists subdirectory names for a nestedCodeFields entity too", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "prompts-partials", "login", "login"), { recursive: true });
+    await writeFile(join(dir, "prompts-partials", "login", "metadata.json"), "{}");
+
+    expect(await localFileNames(dir, fakePartialsEntity)).toEqual(["login"]);
   });
 });
 

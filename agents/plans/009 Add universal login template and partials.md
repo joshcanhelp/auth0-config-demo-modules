@@ -93,29 +93,55 @@ actual files before acting on anything below.
   `localEntityFiles.test.ts`'s `codeFileExtension` coverage, and `pullEntity.test.ts`'s new
   404/stale-file/non-404-still-throws cases.
 
-## `prompts-partials` - not started
+## `prompts-partials` - built 2026-12-08
 
-Open design questions for whoever picks this up:
-
-- **Fixed prompt set, no list endpoint.** `/prompts/{prompt}/partials` only supports 10 of Auth0's
-  full prompt set - confirmed via the installed `auth0` SDK's `Management.PartialGroupsEnum`:
-  `login`, `login-id`, `login-password`, `login-passwordless`, `signup`, `signup-id`,
-  `signup-password`, `customized-consent`, `passkeys`, `confirmation`. There's no "list partials"
-  call - `list()` would need to synthesize this fixed set and call `get()` once per prompt name.
-- **Nested content, not one field.** A partials response is a nested object
-  (`{ "<screen>": { "<insertion-point>": "<liquid>" } }`) - potentially several separate Liquid
-  strings per prompt record, not the one `codeField` the current mechanism handles. Per the user's
-  decision above, these should land as individual `.liquid` sidecar files (mirroring
-  `auth0-deploy-cli`'s and `buildPromptPartials.ts`'s own `prompts/partials/<prompt>/<screen>/
-  <insertion-point>.liquid` convention) - this needs `codeField`/`codeSidecarFileName` (or a new,
-  parallel mechanism) extended to write/read *multiple* named sidecars per record, which nothing
-  in `localEntityFiles.ts` does today.
-- **No create/delete, only get/set.** Likely modeled similarly to a singleton, but keyed by one of
-  the 10 fixed prompt names rather than truly singular - `identifierField` would need to be the
-  prompt name itself, synthesized onto the record the same way `mfaEntity.ts` synthesizes an `id`
-  for its own sub-resources (see `entityRegistry.ts`'s `"mfa"` entry and its own comment for that
-  precedent).
-- `buildPromptPartials.ts` (this project's own build-step script, not `tenant-config`) is likely
-  no longer needed once this entity exists, per the original project note - partials can PUT
-  directly per prompt, no aggregated `partials.json` required. Confirm with the user before
-  removing/changing that script, since it wasn't touched this session.
+- **Fixed prompt set, no list endpoint.** Confirmed via the installed `auth0` SDK's
+  `Management.PartialGroupsEnum`: `login`, `login-id`, `login-password`, `login-passwordless`,
+  `signup`, `signup-id`, `signup-password`, `customized-consent`, `passkeys`, `confirmation`.
+  `promptPartialsEntity.ts`'s `listPromptPartialsRecords` synthesizes this fixed set and calls
+  `get()` once per prompt name in parallel, same shape as `mfaEntity.ts`'s own `listMfaRecords`. A
+  prompt with nothing configured 404s on `get()` rather than erroring - skipped on `list()` (same
+  `isUnconfiguredPartialsError` pattern as `mfa`'s 404/403 skip, and as `universal-login-template`'s
+  own 404 handling), re-thrown as a real error from a single-file pull/push.
+- **Nested content, several sidecars per record - new `EntityDefinition` mechanism.** A partials
+  response is a nested object (`{ "<screen>": { "<insertion-point>": "<liquid>" } }`), not the one
+  flat string the existing `codeField` mechanism handles. Added `nestedCodeFields?: boolean`
+  alongside it (mutually exclusive, not generalized into the same flag, since the semantics really
+  differ - one named field vs. "every field but the id is a tree of code") -
+  `localEntityFiles.ts`'s `writeNestedCodeFields`/`readNestedCodeFieldsTree` recursively
+  sidecar every string leaf under any top-level field except `identifierField`, landing at
+  `tenants/<tenant>/prompts-partials/<prompt>/<screen>/<insertion-point>.liquid` - exactly
+  `auth0-deploy-cli`'s and `buildPromptPartials.ts`'s own directory convention, just rooted under
+  this project's own `prompts-partials/<prompt>/` instead of their `prompts/partials/<prompt>/`.
+  Deliberately asymmetric with the write side: **reading never trusts metadata.json's own stored
+  paths/structure for these fields** - it walks the real directory tree instead (recursing into
+  subdirectories, reading every file matching `codeFileExtension`), same reasoning the single-field
+  `codeField` case already documented (a directory renamed by hand outside this tool shouldn't
+  silently break), just carried all the way through since there's no static field name to fall
+  back on here. `hasCodeSidecars()` (checks `codeField || nestedCodeFields`) replaced every other
+  `entity.codeField` truthiness check in `localEntityFiles.ts` that only cared "does this entity
+  store records as a directory" (`metadataFilePath`, `removeLocalRecord`,
+  `confirmAndRemoveMissingRecord`, `localFileNames`) - the existing single-field codeField
+  read/write logic itself (actions/action-modules/universal-login-template) is untouched.
+- **No create/delete, only get/set** - matches the user's decision #2 above, and mirrors `mfa`
+  (which also has no `create`). `identifierField: "id"` is synthesized onto each record the same
+  way `mfaEntity.ts` does for its own sub-resources.
+- `packages/core/src/management-api/prompts-partials/` - `get-`/`set-` request builders
+  (`GET`/`PUT /prompts/{prompt}/partials`, scopes `read:prompts`/`update:prompts`) plus
+  `createPromptPartialsNamespace`, wired into the composition root as `api.promptPartials`. `PUT`
+  returns no body (204) - same as `universal-login-template` - so `set()` echoes the pushed screens
+  back.
+- `packages/tenant-config/src/promptPartialsEntity.ts` mirrors `mfaEntity.ts` structurally
+  (`listPromptPartialsRecords`/`getPromptPartialsRecord`/`updatePromptPartialsRecord`), registered
+  in `entityRegistry.ts` as `"prompts-partials"`.
+- **`buildPromptPartials.ts` was deliberately left untouched and is not used by this entity** -
+  the user explicitly asked not to remove it yet, even though it's no longer needed for this
+  project's own pull/push flow (partials push directly per prompt now, no aggregated
+  `partials.json`). It still exists at `src/deploy/buildPromptPartials.ts` for whatever
+  deploy-CLI-facing flow depends on it - don't assume it's dead code.
+- Tests: `prompts-partials/index.test.ts`, `promptPartialsEntity.test.ts`,
+  `entityRegistry.test.ts`'s own `describe("prompts-partials", ...)` block, and
+  `localEntityFiles.test.ts`'s `nestedCodeFields sidecar round-trip` describe block (including a
+  dedicated test proving a read ignores a deliberately stale path in metadata.json).
+- `packages/tenant-config/README.md` updated (entity list, a short explanatory paragraph mirroring
+  `mfa`'s own).

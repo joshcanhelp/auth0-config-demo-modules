@@ -18,7 +18,9 @@ export const isSingleton = true;
 // converts the hours-based lifetime fields Auth0 always returns into the minutes shape this
 // entity stores at rest (see lifetimes.ts). Applied on every get/update response, same as
 // clients' stripExportFields.
-function normalizeSettingsResponse(settings: Record<string, unknown>): Record<string, unknown> {
+function normalizeSettingsResponse(
+  settings: Record<string, unknown>
+): Record<string, unknown> {
   const stripped = stripFields(
     settings,
     SETTINGS_EXPORT_EXCLUDED_FIELDS,

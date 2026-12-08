@@ -10,6 +10,7 @@ import { createActionsNamespace } from "./actions/index.js";
 import { createTriggersNamespace } from "./triggers/index.js";
 import { createSettingsNamespace } from "./settings/index.js";
 import { createUniversalLoginTemplateNamespace } from "./universal-login-template/index.js";
+import { createPromptPartialsNamespace } from "./prompts-partials/index.js";
 import { createMfaSettingsNamespace } from "./mfa-settings/index.js";
 import { createMfaPoliciesNamespace } from "./mfa-policies/index.js";
 import { createMfaFactorsNamespace } from "./mfa-factors/index.js";
@@ -43,6 +44,7 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     triggers: createTriggersNamespace(core, options.scopes),
     settings: createSettingsNamespace(core, options.scopes),
     universalLoginTemplate: createUniversalLoginTemplateNamespace(core, options.scopes),
+    promptPartials: createPromptPartialsNamespace(core, options.scopes),
     mfaSettings: createMfaSettingsNamespace(core, options.scopes),
     mfaPolicies: createMfaPoliciesNamespace(core, options.scopes),
     mfaFactors: createMfaFactorsNamespace(core, options.scopes),

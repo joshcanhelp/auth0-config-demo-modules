@@ -138,3 +138,45 @@ describe("universal-login-template", () => {
     expect(update).toHaveBeenCalledWith({ body: "<!DOCTYPE html>updated..." });
   });
 });
+
+describe("prompts-partials", () => {
+  const entity = findEntityDefinition("prompts-partials")!;
+
+  it("is registered as a non-singleton with a synthetic identifierField, no create/delete", () => {
+    expect(entity.isSingleton).toBeUndefined();
+    expect(entity.identifierField).toBe("id");
+    expect(entity.create).toBeUndefined();
+    expect(entity.delete).toBeUndefined();
+  });
+
+  it("stores every field but id as nested .liquid sidecars", () => {
+    expect(entity.nestedCodeFields).toBe(true);
+    expect(entity.codeFileExtension).toBe(".liquid");
+  });
+
+  it("names its file after the record's id", () => {
+    expect(entity.fileName({ id: "login" })).toBe("login");
+  });
+
+  it("list()/get()/update() delegate to api.promptPartials", async () => {
+    const get = vi.fn().mockResolvedValue({ login: { "form-content-end": "{{ a }}" } });
+    const set = vi.fn().mockResolvedValue({ login: { "form-content-end": "{{ b }}" } });
+    const api = { promptPartials: { get, set } } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.get(api, "login")).resolves.toEqual({
+      id: "login",
+      login: { "form-content-end": "{{ a }}" },
+    });
+    expect(get).toHaveBeenCalledWith("login");
+
+    await expect(
+      entity.update!(api, "login", {
+        id: "login",
+        login: { "form-content-end": "{{ b }}" },
+      })
+    ).resolves.toEqual({ id: "login", login: { "form-content-end": "{{ b }}" } });
+    expect(set).toHaveBeenCalledWith("login", {
+      login: { "form-content-end": "{{ b }}" },
+    });
+  });
+});

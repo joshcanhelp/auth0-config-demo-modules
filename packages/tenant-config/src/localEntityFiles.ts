@@ -7,27 +7,106 @@ import { sortKeysDeep } from "./sortKeysDeep.js";
 // Local-file I/O shared by both pull and push, so neither depends on the other - each builds on
 // this the same way.
 
+// Whether this entity's records live in their own directory (metadata.json plus one or more code
+// sidecars) rather than as a flat <baseFileName>.json - true for a single named codeField
+// (actions, action-modules, universal-login-template) and for nestedCodeFields (prompts-partials,
+// which has several).
+function hasCodeSidecars(entity: EntityDefinition): boolean {
+  return Boolean(entity.codeField || entity.nestedCodeFields);
+}
+
 // Where a record's own metadata file lives. A plain entity (clients) is a flat
-// <entity.name>/<baseFileName>.json; an entity with codeField set (actions, action-modules) gets
-// its own directory instead - <entity.name>/<baseFileName>/metadata.json - so the metadata and
-// its code sidecar live side by side as a self-contained unit, matching the convention
-// `generate`'s action handler's own *template* directories already use (metadata.json + code.js
-// together) - this just makes the real tenant output match that, instead of splitting the two.
+// <entity.name>/<baseFileName>.json; an entity with code sidecars (see hasCodeSidecars) gets its
+// own directory instead - <entity.name>/<baseFileName>/metadata.json - so the metadata and its
+// code sidecar(s) live side by side as a self-contained unit, matching the convention `generate`'s
+// action handler's own *template* directories already use (metadata.json + code.js together) -
+// this just makes the real tenant output match that, instead of splitting the two.
 function metadataFilePath(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): string {
-  return entity.codeField
+  return hasCodeSidecars(entity)
     ? join(tenantDir, entity.name, baseFileName, "metadata.json")
     : join(tenantDir, entity.name, `${baseFileName}.json`);
+}
+
+// The extension every code sidecar for this entity is written with - ".js" by default
+// (actions/action-modules), ".liquid" for Liquid-templated entities (universal-login-template,
+// prompts-partials).
+function sidecarExtension(entity: EntityDefinition): string {
+  return entity.codeFileExtension ?? ".js";
 }
 
 // The sidecar's own filename - "code.js" for actions/action-modules (entity.codeField "code",
 // entity.codeFileExtension left at its ".js" default), "body.liquid" for universal-login-template
 // (codeField "body", codeFileExtension ".liquid").
 function codeSidecarFileName(entity: EntityDefinition): string {
-  return `${entity.codeField}${entity.codeFileExtension ?? ".js"}`;
+  return `${entity.codeField}${sidecarExtension(entity)}`;
+}
+
+// Recursively writes every string leaf under `value` to its own sidecar file, named by its own
+// path through the object (e.g. a prompt record's `login.form-content-end` becomes
+// "login/form-content-end.liquid"), and returns the same shape with each leaf replaced by its
+// tenantDir-relative path - same "written for human readability (git diffs, etc.), never read
+// back" reasoning as the single-field codeField case above (see readNestedCodeFieldsTree for why
+// reading instead walks the directory directly). Used only for nestedCodeFields entities
+// (prompts-partials), where one record can hold several independent Liquid strings nested two
+// levels deep (screen, then insertion point) - not just the one codeField handles.
+async function writeNestedCodeFields(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string,
+  value: unknown,
+  pathSegments: string[]
+): Promise<unknown> {
+  if (typeof value === "string") {
+    const relativePath = `./${entity.name}/${baseFileName}/${pathSegments.join("/")}${sidecarExtension(entity)}`;
+    const absolutePath = join(tenantDir, relativePath);
+    await mkdir(dirname(absolutePath), { recursive: true });
+    await writeFile(absolutePath, value);
+    return relativePath;
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const result: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      result[key] = await writeNestedCodeFields(tenantDir, entity, baseFileName, child, [
+        ...pathSegments,
+        key,
+      ]);
+    }
+    return result;
+  }
+
+  return value; // not a code leaf (e.g. a non-string field) - left as-is
+}
+
+// Rebuilds a nestedCodeFields record's fields from the real sidecar files on disk, recursing into
+// subdirectories (screens) and reading matching-extension files (insertion points) - deliberately
+// never trusting metadata.json's own stored paths/structure for this, same reasoning as the
+// single-field codeField case: a directory someone renamed or restructured by hand stays the
+// source of truth. Matches buildPromptPartials.ts's own approach of scanning the Liquid files
+// directly rather than reading back any previously generated JSON.
+async function readNestedCodeFieldsTree(
+  dir: string,
+  extension: string
+): Promise<Record<string, unknown>> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const result: Record<string, unknown> = {};
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      result[entry.name] = await readNestedCodeFieldsTree(
+        join(dir, entry.name),
+        extension
+      );
+      continue;
+    }
+    if (!entry.name.endsWith(extension)) continue; // e.g. metadata.json itself
+    const key = entry.name.slice(0, -extension.length);
+    result[key] = await readFile(join(dir, entry.name), "utf-8");
+  }
+  return result;
 }
 
 // A record's filename is set once, the first time it's written locally, and never changes after
@@ -60,6 +139,17 @@ export async function writeEntityRecord(
     const relativePath = `./${entity.name}/${baseFileName}/${codeSidecarFileName(entity)}`;
     await writeFile(join(tenantDir, relativePath), record[entity.codeField] as string);
     toWrite = { ...record, [entity.codeField]: relativePath };
+  } else if (entity.nestedCodeFields) {
+    const sidecarred: Record<string, unknown> = {};
+    for (const [key, fieldValue] of Object.entries(record)) {
+      sidecarred[key] =
+        key === entity.identifierField
+          ? fieldValue
+          : await writeNestedCodeFields(tenantDir, entity, baseFileName, fieldValue, [
+              key,
+            ]);
+    }
+    toWrite = sidecarred;
   }
 
   await writeFile(filePath, JSON.stringify(sortKeysDeep(toWrite), null, 2) + "\n");
@@ -119,6 +209,12 @@ export async function readEntityRecord(
       codeSidecarFileName(entity)
     );
     record[entity.codeField] = await readFile(codePath, "utf-8");
+  } else if (entity.nestedCodeFields) {
+    const baseDir = join(tenantDir, entity.name, baseFileName);
+    const tree = await readNestedCodeFieldsTree(baseDir, sidecarExtension(entity));
+    return entity.identifierField && typeof record[entity.identifierField] === "string"
+      ? { [entity.identifierField]: record[entity.identifierField], ...tree }
+      : tree;
   }
 
   return record;
@@ -134,7 +230,7 @@ export async function removeLocalRecord(
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<void> {
-  if (entity.codeField) {
+  if (hasCodeSidecars(entity)) {
     await rm(join(tenantDir, entity.name, baseFileName), {
       recursive: true,
       force: true,
@@ -154,11 +250,11 @@ export async function confirmAndRemoveMissingRecord(
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<boolean> {
-  const label = entity.codeField
+  const label = hasCodeSidecars(entity)
     ? `${entity.name}/${baseFileName}/`
     : `${entity.name}/${baseFileName}.json`;
   const confirmed = await prompts.confirm(
-    `"${label}" no longer exists on the tenant - delete the local file${entity.codeField ? "s" : ""}?`
+    `"${label}" no longer exists on the tenant - delete the local file${hasCodeSidecars(entity) ? "s" : ""}?`
   );
   if (confirmed) {
     await removeLocalRecord(tenantDir, entity, baseFileName);
@@ -194,14 +290,15 @@ export async function localEntityNames(tenantDir: string): Promise<string[]> {
   );
 }
 
-// A codeField entity's records are subdirectories (<entity.name>/<baseFileName>/metadata.json),
-// not flat files, so the directory name itself is the baseFileName - nothing to strip.
+// An entity with code sidecars stores its records as subdirectories
+// (<entity.name>/<baseFileName>/metadata.json), not flat files, so the directory name itself is
+// the baseFileName - nothing to strip.
 export async function localFileNames(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<string[]> {
   const dir = join(tenantDir, entity.name);
-  if (entity.codeField) {
+  if (hasCodeSidecars(entity)) {
     return readSubdirectoryNames(dir);
   }
 
