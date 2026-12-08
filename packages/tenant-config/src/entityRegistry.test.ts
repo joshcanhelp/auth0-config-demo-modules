@@ -92,7 +92,7 @@ describe("settings", () => {
     await expect(entity.get(api, "")).resolves.toEqual({ friendly_name: "Apivant" });
     expect(get).toHaveBeenCalledWith();
 
-    await expect(entity.update(api, "", { friendly_name: "Updated" })).resolves.toEqual({
+    await expect(entity.update!(api, "", { friendly_name: "Updated" })).resolves.toEqual({
       friendly_name: "Updated",
     });
     expect(update).toHaveBeenCalledWith({ friendly_name: "Updated" });

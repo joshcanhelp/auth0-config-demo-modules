@@ -11,7 +11,9 @@
 import chalk from "chalk";
 import { DEFAULT_MAX_RETRIES, retryOn429 } from "./retry.js";
 
-export type HttpMethod = "GET" | "POST" | "PATCH" | "DELETE";
+// PUT is only used by Guardian/MFA's full-replace write endpoints so far (see mfa-*/update-*.ts) -
+// every other entity's write call is a PATCH.
+export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 export interface RequestDescriptor {
   method: HttpMethod;

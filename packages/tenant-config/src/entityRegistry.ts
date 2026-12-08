@@ -18,6 +18,7 @@ import type {
 import type { UpdateSettingsParams } from "auth0-config-demo-modules/packages/core/src/management-api/settings/index.js";
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
+import { getMfaRecord, listMfaRecords, updateMfaRecord } from "./mfaEntity.js";
 import type { Auth0Client } from "auth0-config-demo-modules/packages/app/src/types.js";
 
 export type Auth0ManagementApiClient = ReturnType<typeof createManagementApiClient>;
@@ -47,8 +48,11 @@ export interface EntityDefinition {
   ): Promise<Record<string, unknown>>;
   // Updates a record that already has an identifierField - what a regular `push` uses. For a
   // singleton, every local record is treated as "already existing" (see pushEntity.ts's
-  // isExistingRecord), so this is the only write path ever used.
-  update(
+  // isExistingRecord), so this is the only write path ever used. Optional for an entity that's
+  // deliberately pull-only for now (a future one might stage its write side separately, the way
+  // "mfa" did at first - see mfaEntity.ts) - pushEntity.ts asserts clearly before ever calling it,
+  // rather than this being callable-but-broken.
+  update?(
     api: Auth0ManagementApiClient,
     id: string,
     body: Record<string, unknown>
@@ -191,6 +195,16 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // Always the same file - there's only ever one record, and no record field to derive a name
     // from (unlike clients/actions/action-modules, which use their own `name`).
     fileName: () => "settings",
+  },
+  {
+    name: "mfa",
+    list: (api) => listMfaRecords(api),
+    get: (api, id) => getMfaRecord(api, id),
+    update: (api, id, body) => updateMfaRecord(api, id, body),
+    // Synthetic - see mfaEntity.ts's own comment for why these sub-resources need an id of their
+    // own at all.
+    identifierField: "id",
+    fileName: (record) => String(record.id),
   },
 ];
 

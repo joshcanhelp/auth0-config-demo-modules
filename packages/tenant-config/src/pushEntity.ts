@@ -71,7 +71,10 @@ export async function pushSingleFile(
     env,
     `${entity.name}/${baseFileName}`
   );
-  const toUpdate = entity.beforeUpdate ? entity.beforeUpdate(tenantDir, resolved) : resolved;
+  const toUpdate = entity.beforeUpdate
+    ? entity.beforeUpdate(tenantDir, resolved)
+    : resolved;
+  assert(entity.update, `"${entity.name}" doesn't support push yet - pull-only for now.`);
   const updated = await entity.update(api, id, toUpdate);
   const published = await entity.publishAfterWrite?.(api, id, resolved);
   const withSecrets = entity.hasSecrets
@@ -200,6 +203,7 @@ export async function importSingleFile(
 
   const withExtras = entity.afterCreate(withCreatedSecrets);
   const id = withCreatedSecrets[entity.identifierField as string] as string;
+  assert(entity.update, `"${entity.name}" doesn't support push yet - pull-only for now.`);
   const deployed = await entity.update(api, id, withExtras);
   const withDeployedSecrets = entity.hasSecrets
     ? restoreSecretsValues(resolved, deployed)

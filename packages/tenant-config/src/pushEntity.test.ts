@@ -233,7 +233,7 @@ describe("pushEntity", () => {
         if (id === "def456") {
           throw new ManagementApiError(404, "/clients/def456", "Not Found");
         }
-        return fakeEntity.update(api, id, body);
+        return fakeEntity.update!(api, id, body);
       },
     };
 

@@ -107,8 +107,8 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
   actually exists under `packages/core/src/management-api/` (today: `clients`, `action-modules`,
-  and `actions`). A new entity becomes pullable by adding one entry there once its management-api
-  module exists.
+  `actions`, `settings`, and `mfa`). A new entity becomes pullable by adding one entry there once
+  its management-api module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
   again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
   (skipped if only one exists).
@@ -119,6 +119,33 @@ never removed silently; every pull mode prompts to delete it instead
 (`pullEntity.ts`'s `staleFiles`, `localEntityFiles.ts`'s `confirmAndRemoveMissingRecord`). A
 rename (the record's own name changed on the tenant) is handled separately and silently, since
 it's still the same record.
+
+`mfa` is one entity covering Auth0's Guardian/MFA config - in reality ~10 independent GET/PUT
+endpoints (session settings, policies, factors, and one each for phone/push-notification/email/duo
+sub-settings), each its own shape, with no id of its own. Rather than 10 separate top-level
+directories, they're modeled as one entity whose records each get a synthetic `id` (`settings`,
+`policies`, `factors`, `duo-settings`, ...) - see `mfaEntity.ts` - so they land together under
+`tenants/<tenant>/mfa/` while still pulling/pushing one file at a time like any other record.
+`factors.json` is the one record that isn't a single API call either way: Auth0 only
+enables/disables one factor at a time (no bulk endpoint), so a push there calls `PUT
+/guardian/factors/{name}` once per factor in the array, then re-fetches the canonical list.
+
+A sub-resource not configured on the tenant (404/403 - e.g. no Duo account) is skipped rather than
+failing the pull. Three endpoint families were deliberately left out:
+
+- FCM and FCMv1 push-notification providers - Auth0 has no GET for either, only set/update.
+- The legacy per-factor phone/SMS provider, selected-provider, and template endpoints
+  (`factors.phone.*`/`factors.sms.*` beyond message-types) - every one of them now 403s with
+  "Insufficient privileges to use this deprecated feature. To handle Phone Provider/Templates
+  refer to Tenant Phone Settings" on a modern tenant. That newer system
+  (`branding.phone.providers`/`templates`) is a genuinely different, full-CRUD resource (several
+  providers at once, not a GET/PUT singleton) and belongs in its own entity if this project takes
+  that on later, not shoehorned into `mfa`.
+
+A field a GET never echoes back (a provider's secret key/certificate) is handled the same way any
+other secret-bearing field in this project is - add it to the local file with a `##PLACEHOLDER##`
+and the matching `.env` value (see `keywordPlaceholders.ts`); nothing `mfa`-specific is needed for
+that.
 
 What you end up with, after `init` and a `pull`:
 

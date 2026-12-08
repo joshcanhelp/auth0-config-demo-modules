@@ -8,6 +8,16 @@ import { createClientsNamespace } from "./clients/index.js";
 import { createActionModulesNamespace } from "./actions-modules/index.js";
 import { createActionsNamespace } from "./actions/index.js";
 import { createSettingsNamespace } from "./settings/index.js";
+import { createMfaSettingsNamespace } from "./mfa-settings/index.js";
+import { createMfaPoliciesNamespace } from "./mfa-policies/index.js";
+import { createMfaFactorsNamespace } from "./mfa-factors/index.js";
+import { createMfaEmailSettingsNamespace } from "./mfa-email-settings/index.js";
+import { createMfaPhoneSettingsNamespace } from "./mfa-phone-settings/index.js";
+import { createMfaPhoneMessageTypesNamespace } from "./mfa-phone-message-types/index.js";
+import { createMfaPushSelectedProviderNamespace } from "./mfa-push-selected-provider/index.js";
+import { createMfaPushApnsProviderNamespace } from "./mfa-push-apns-provider/index.js";
+import { createMfaPushSnsProviderNamespace } from "./mfa-push-sns-provider/index.js";
+import { createMfaDuoSettingsNamespace } from "./mfa-duo-settings/index.js";
 
 export { ManagementApiError } from "./api-client.js";
 export type {
@@ -29,5 +39,15 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     actionModules: createActionModulesNamespace(core, options.scopes),
     actions: createActionsNamespace(core, options.scopes),
     settings: createSettingsNamespace(core, options.scopes),
+    mfaSettings: createMfaSettingsNamespace(core, options.scopes),
+    mfaPolicies: createMfaPoliciesNamespace(core, options.scopes),
+    mfaFactors: createMfaFactorsNamespace(core, options.scopes),
+    mfaEmailSettings: createMfaEmailSettingsNamespace(core, options.scopes),
+    mfaPhoneSettings: createMfaPhoneSettingsNamespace(core, options.scopes),
+    mfaPhoneMessageTypes: createMfaPhoneMessageTypesNamespace(core, options.scopes),
+    mfaPushSelectedProvider: createMfaPushSelectedProviderNamespace(core, options.scopes),
+    mfaPushApnsProvider: createMfaPushApnsProviderNamespace(core, options.scopes),
+    mfaPushSnsProvider: createMfaPushSnsProviderNamespace(core, options.scopes),
+    mfaDuoSettings: createMfaDuoSettingsNamespace(core, options.scopes),
   };
 }
