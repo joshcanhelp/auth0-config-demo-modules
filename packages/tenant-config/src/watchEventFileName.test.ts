@@ -5,6 +5,8 @@ import { baseFileNameFromWatchEvent } from "./watchEventFileName.js";
 
 const clients = findEntityDefinition("clients")!;
 const actions = findEntityDefinition("actions")!;
+const universalLoginTemplate = findEntityDefinition("universal-login-template")!;
+const promptsPartials = findEntityDefinition("prompts-partials")!;
 
 describe("baseFileNameFromWatchEvent", () => {
   it("reads a flat entity's base file name from its .json file", () => {
@@ -37,5 +39,45 @@ describe("baseFileNameFromWatchEvent", () => {
     expect(
       baseFileNameFromWatchEvent(actions, "post-login/extra/metadata.json")
     ).toBeUndefined();
+  });
+
+  it("reads a codeField entity's base file name from its metadata.json, with a non-default codeFileExtension", () => {
+    expect(
+      baseFileNameFromWatchEvent(universalLoginTemplate, "template/metadata.json")
+    ).toBe("template");
+  });
+
+  it("reads a codeField entity's base file name from its sidecar, named by codeField + codeFileExtension rather than the code.js default", () => {
+    expect(
+      baseFileNameFromWatchEvent(universalLoginTemplate, "template/body.liquid")
+    ).toBe("template");
+  });
+
+  it("ignores a codeField entity event for a file that isn't its own sidecar name, even with a matching extension", () => {
+    expect(
+      baseFileNameFromWatchEvent(universalLoginTemplate, "template/other.liquid")
+    ).toBeUndefined();
+  });
+
+  it("reads a nestedCodeFields entity's base file name from its metadata.json", () => {
+    expect(baseFileNameFromWatchEvent(promptsPartials, "login/metadata.json")).toBe(
+      "login"
+    );
+  });
+
+  it("reads a nestedCodeFields entity's base file name from a sidecar nested arbitrarily deep", () => {
+    expect(
+      baseFileNameFromWatchEvent(promptsPartials, "login/login/form-content-end.liquid")
+    ).toBe("login");
+  });
+
+  it("ignores a nestedCodeFields entity event for a file with the wrong extension", () => {
+    expect(
+      baseFileNameFromWatchEvent(promptsPartials, "login/login/form-content-end.txt")
+    ).toBeUndefined();
+  });
+
+  it("ignores a nestedCodeFields entity event at the top level (not yet in a record's own directory)", () => {
+    expect(baseFileNameFromWatchEvent(promptsPartials, "login")).toBeUndefined();
   });
 });

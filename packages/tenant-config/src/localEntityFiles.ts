@@ -10,8 +10,9 @@ import { sortKeysDeep } from "./sortKeysDeep.js";
 // Whether this entity's records live in their own directory (metadata.json plus one or more code
 // sidecars) rather than as a flat <baseFileName>.json - true for a single named codeField
 // (actions, action-modules, universal-login-template) and for nestedCodeFields (prompts-partials,
-// which has several).
-function hasCodeSidecars(entity: EntityDefinition): boolean {
+// which has several). Exported - watch.ts and watchEventFileName.ts need the same "does this
+// entity store records as a directory" check and shouldn't each re-derive it.
+export function hasCodeSidecars(entity: EntityDefinition): boolean {
   return Boolean(entity.codeField || entity.nestedCodeFields);
 }
 

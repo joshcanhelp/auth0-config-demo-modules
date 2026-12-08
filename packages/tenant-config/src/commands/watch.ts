@@ -13,6 +13,7 @@ import { bootstrapTenant } from "../bootstrapTenant.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegistry.js";
 import {
   confirmAndRemoveMissingRecord,
+  hasCodeSidecars,
   localFileNames,
   readEntityRecord,
 } from "../localEntityFiles.js";
@@ -57,10 +58,10 @@ function pendingKey(entity: EntityDefinition, baseFileName: string): string {
 }
 
 // Matches the actual on-disk path for a flat entity (clients/My App.json) and the record's own
-// directory for a codeField entity (actions/my-action), whose single record is really two files
-// (metadata.json + code.js) - see baseFileNameFromWatchEvent below.
+// directory for a codeField/nestedCodeFields entity (actions/my-action), whose single record is
+// really metadata.json plus one or more sidecar files - see baseFileNameFromWatchEvent below.
 function recordLabel(entity: EntityDefinition, baseFileName: string): string {
-  return entity.codeField
+  return hasCodeSidecars(entity)
     ? `${entity.name}/${baseFileName}`
     : `${entity.name}/${baseFileName}.json`;
 }
