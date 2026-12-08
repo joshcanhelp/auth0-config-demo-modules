@@ -14,6 +14,27 @@ export interface OrphanedRemoteRecord {
   label: string;
 }
 
+// Whether this entity can be removed from the tenant at all - a real delete() (most entities) or
+// deleteByBlanking (prompts-partials, which has no DELETE endpoint - see entityRegistry.ts's own
+// comment on that field). An entity with neither (mfa, today) has nothing `delete` can ever do
+// remotely - delete.ts excludes these from its orphan-scan modes the same way a singleton already
+// is, and deleteSingleFile below falls back to removing only the local file for one.
+export function canDeleteEntity(entity: EntityDefinition): boolean {
+  return Boolean(entity.delete || entity.deleteByBlanking);
+}
+
+// The actual function to call to remove this entity's record from the tenant - delete() when
+// there is one, deleteByBlanking otherwise. Only ever called where canDeleteEntity(entity) is
+// already known to be true (planRemoteDeletion's own callers, and deleteSingleFile's own guard),
+// so the assert here is a second line of defense, not the primary one.
+function resolveDeleteFn(
+  entity: EntityDefinition
+): (api: Auth0ManagementApiClient, id: string) => Promise<void> {
+  const fn = entity.delete ?? entity.deleteByBlanking;
+  assert(fn, `"${entity.name}" has no way to remove a record from the tenant.`);
+  return fn;
+}
+
 export interface RemoteDeletionPlan {
   // Live records with no local file representing them at all - the `delete` command's actual
   // delete targets.
@@ -66,17 +87,19 @@ export async function planRemoteDeletion(
 // irreversible side effect, same reasoning as importAllNewFiles. A 404 (already gone - e.g.
 // deleted by someone else between planning this and running it) is swallowed rather than erroring
 // the rest of the batch, same as pushEntity's staleFiles handling of a vanished record. `records`
-// only ever comes from planRemoteDeletion, which already refuses a singleton - entity.delete is
-// guaranteed defined here for the same reason.
+// only ever comes from planRemoteDeletion, which already refuses a singleton and (via
+// commands/delete.ts's own canDeleteEntity filtering before this is ever reached) an entity with
+// neither delete nor deleteByBlanking - resolveDeleteFn is guaranteed to find one here.
 export async function deleteRemoteRecords(
   api: Auth0ManagementApiClient,
   entity: EntityDefinition,
   records: OrphanedRemoteRecord[]
 ): Promise<string[]> {
+  const remove = resolveDeleteFn(entity);
   const deletedIds: string[] = [];
   for (const { id } of records) {
     try {
-      await entity.delete!(api, id);
+      await remove(api, id);
     } catch (err) {
       if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
     }
@@ -90,7 +113,10 @@ export async function deleteRemoteRecords(
 // removed. A 404 on the remote delete (already gone) is swallowed rather than blocking the local
 // removal that was actually asked for. A singleton has no identifierField and nothing remote that
 // can ever be deleted (tenant settings always exists) - this always takes that same "local file
-// only" path for one, deliberately, not by coincidence of a missing identifierField.
+// only" path for one, deliberately, not by coincidence of a missing identifierField. An entity
+// with neither delete nor deleteByBlanking (mfa, today) takes the same "local file only" path too
+// - there's genuinely nothing this can do remotely for one, same reasoning as a singleton, just
+// not by being one.
 export async function deleteSingleFile(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -99,9 +125,9 @@ export async function deleteSingleFile(
 ): Promise<void> {
   const record = await readEntityRecord(tenantDir, entity, baseFileName);
   const id = entity.isSingleton ? undefined : record[entity.identifierField as string];
-  if (typeof id === "string") {
+  if (typeof id === "string" && canDeleteEntity(entity)) {
     try {
-      await entity.delete!(api, id);
+      await resolveDeleteFn(entity)(api, id);
     } catch (err) {
       if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
     }

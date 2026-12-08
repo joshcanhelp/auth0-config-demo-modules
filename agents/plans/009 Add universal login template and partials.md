@@ -193,7 +193,7 @@ actual files before acting on anything below.
 - `packages/tenant-config/README.md` updated (entity list, a short explanatory paragraph mirroring
   `mfa`'s own).
 
-## Gap found: `clone`/`delete` assumed every non-singleton entity has create()/delete()
+## Gap found and fixed: `clone`/`delete` assumed every non-singleton entity has create()/delete()
 
 Found 2026-12-08 while tracing the `watch` bug above and double-checking every other place that
 branches on entity shape - **not caused by this session's work, and not unique to
@@ -219,32 +219,41 @@ has no `create()`, same as `mfa`/`prompts-partials`), so `cloneSingleFile` now s
 included) straight across. Test: `cloneEntity.test.ts`'s new
 `describe("cloneSingleFile with an entity that has no create()", ...)`.
 
-**`delete` half - still open.** Not the same fix, and not resolved yet:
+**`delete` half - fixed 2026-12-08.** The user's own direction: `prompts-partials` has no DELETE
+endpoint, so "deleting" one should push blank content to the tenant and remove the local file -
+same spirit as `clone`'s fix (treat "no real endpoint" as its own first-class case, not a crash).
+`mfa` still has no equivalent - there's no sensible "blank" content for most of its disparate
+sub-resources - so it stays genuinely undeletable, same as before, just without crashing now.
 
-- **`entityRegistry.ts`'s own doc comment for `delete` is still wrong**: "Every non-singleton
-  entity module has its own delete already at the management-api layer, so this is only optional
-  for a singleton." `mfa` and `prompts-partials` are both non-singleton and both lack `delete()`.
-- **`deleteEntity.ts`'s `deleteRemoteRecords` and `deleteSingleFile` both assume the same thing** -
-  the former's own comment says "`records` only ever comes from `planRemoteDeletion`, which already
-  refuses a singleton - `entity.delete` is guaranteed defined here for the same reason." Not true
-  for either entity. Both call `entity.delete!(api, id)` (a non-null assertion, not a runtime
-  check) - for `mfa`/`prompts-partials` this is `undefined!(...)`, a `TypeError` at runtime.
-- **Concretely reachable**: `commands/delete.ts`'s `--all`, `--entity`, and the bare interactive
-  "entity"/"all" modes all filter candidates with `ENTITY_REGISTRY.filter((e) => !e.isSingleton)`
-  only - neither `mfa` nor `prompts-partials` is excluded, so either is selectable. If either ever
-  has a live record with no matching local file (easy for `prompts-partials` in particular, since
-  this session's own "clean up an emptied directory" change means a local directory can vanish
-  while the prompt still has - or later regains - real content remotely), `deleteOrphansAndReport`
-  computes it as "orphaned," prompts to confirm, and then crashes mid-loop in
-  `deleteRemoteRecords` - after some records in the batch may have already been deleted
-  successfully, since it's a sequential loop, not all-or-nothing.
-- The same `!entity.create` insight that fixed `clone` doesn't translate directly here - `delete`
-  needs the mirror flag (`!entity.delete`), and the fix itself is a bigger shape change: `delete.ts`
-  already has a whole parallel code path for "nothing to delete remotely, only `--file` makes
-  sense" (what a singleton gets - see `deleteOrphansAndReport`'s own assert and the `!e.isSingleton`
-  filters). An entity with no `delete()` needs that same treatment without actually being a
-  singleton - excluded from the `--all`/`--entity`/interactive "entity"/"all" orphan-scan modes the
-  same way singletons already are, with `--file` (`deleteSingleFile`) only ever doing the "remove
-  the local file, nothing remote" half it already does for a singleton. Whoever picks this up:
-  check both `mfa` and `prompts-partials` are covered, not just `prompts-partials`, and fix
-  `entityRegistry.ts`'s own still-stale comment on `delete` at the same time.
+- **New `EntityDefinition.deleteByBlanking?(api, id): Promise<void>`** - called in `delete`'s place
+  whenever `delete` itself is undefined. `prompts-partials` sets it to
+  `(api, id) => updatePromptPartialsRecord(api, id, {})` - reuses the existing `update()` plumbing
+  (which already strips the synthetic id and sends whatever's left straight through to
+  `api.promptPartials.set()`) with an empty body, clearing every screen/insertion-point for that
+  prompt. `mfa` still has neither `delete` nor `deleteByBlanking`.
+- **`deleteEntity.ts`'s new `canDeleteEntity(entity)`** (`Boolean(entity.delete ||
+  entity.deleteByBlanking)`) and `resolveDeleteFn(entity)` (picks whichever of the two is defined,
+  asserting if neither is) replace the old `entity.delete!(api, id)` non-null-assertion call sites
+  in `deleteRemoteRecords` and `deleteSingleFile` - the latter only even attempts a remote call
+  when `canDeleteEntity(entity)` is true, falling back to local-file-only removal otherwise (the
+  same path a singleton already took, now shared by any entity with neither capability - `mfa`
+  today).
+- **`commands/delete.ts`**: `--all`, `--entity`-list, and the bare interactive "entity"/"all" modes
+  now filter `ENTITY_REGISTRY` with `!e.isSingleton && canDeleteEntity(e)` (was `!e.isSingleton`
+  alone) - `mfa` no longer shows up as an orphan-scan candidate at all. An explicit
+  `--entity mfa`/`--entity prompts-partials` still reaches `deleteOrphansAndReport` directly (it
+  isn't filtered upfront the way the list-building modes are), so that function got its own
+  `assert(canDeleteEntity(entity), ...)` alongside its existing singleton assert - `--entity mfa`
+  now fails with a clear, scoped message instead of crashing mid-batch. `fileLabel` also switched
+  from `entity.codeField` to `hasCodeSidecars` (the same cosmetic bug `watch.ts`'s `recordLabel`
+  had - wrong display label, not a crash, but worth fixing in the same pass since it was right
+  there).
+- `entityRegistry.ts`'s stale `delete` doc comment rewritten to describe both `delete` and the new
+  `deleteByBlanking`, instead of the no-longer-true "every non-singleton entity module has its own
+  delete already."
+- Tests: `deleteEntity.test.ts`'s new `describe("canDeleteEntity", ...)` block, a
+  `deleteByBlanking`/no-capability-at-all pair of cases added to both `deleteRemoteRecords` and
+  `deleteSingleFile`'s existing describe blocks, and `entityRegistry.test.ts`'s own
+  `"deleteByBlanking() pushes blank content"` case.
+- `packages/tenant-config/README.md`'s `delete` section updated with a paragraph covering all
+  three shapes (singleton, `deleteByBlanking`, no capability at all).

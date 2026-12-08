@@ -142,11 +142,12 @@ describe("universal-login-template", () => {
 describe("prompts-partials", () => {
   const entity = findEntityDefinition("prompts-partials")!;
 
-  it("is registered as a non-singleton with a synthetic identifierField, no create/delete", () => {
+  it("is registered as a non-singleton with a synthetic identifierField, no create/real delete", () => {
     expect(entity.isSingleton).toBeUndefined();
     expect(entity.identifierField).toBe("id");
     expect(entity.create).toBeUndefined();
     expect(entity.delete).toBeUndefined();
+    expect(entity.deleteByBlanking).toBeDefined();
   });
 
   it("stores every field but id as nested .liquid sidecars", () => {
@@ -178,5 +179,14 @@ describe("prompts-partials", () => {
     expect(set).toHaveBeenCalledWith("login", {
       login: { "form-content-end": "{{ b }}" },
     });
+  });
+
+  it("deleteByBlanking() pushes blank content - there's no DELETE endpoint for a prompt's partials", async () => {
+    const set = vi.fn().mockResolvedValue({});
+    const api = { promptPartials: { set } } as unknown as Auth0ManagementApiClient;
+
+    await entity.deleteByBlanking!(api, "login");
+
+    expect(set).toHaveBeenCalledWith("login", {});
   });
 });

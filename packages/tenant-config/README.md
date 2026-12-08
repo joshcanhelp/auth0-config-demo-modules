@@ -365,8 +365,20 @@ npm run delete -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.js
 - `--entity <name...>` - for one or more entity types, deletes every remote record that has no
   local file representing it (an "orphan"). A local file whose own id isn't live either is left
   alone and reported as a count, not deleted - see `deleteEntity.ts`'s `planRemoteDeletion`.
-- `--all` - same, for every entity type `entityRegistry.ts` knows about (not just entity types
-  that already have a local directory, since the whole point is catching remote records with no
-  local file at all).
+- `--all` - same, for every entity type `entityRegistry.ts` knows about that can actually be
+  deleted at all (not just entity types that already have a local directory, since the whole point
+  is catching remote records with no local file at all) - see below for what "can actually be
+  deleted" excludes.
 - `--yes` - skips the confirmation prompt; meant for scripting, not everyday use.
 - No mode flag - prompts for one, same shape as `push`/`pull`'s own fallback.
+
+A singleton (`settings`, `universal-login-template`) always exists, so there's never an "orphan" to
+scan for - `--entity`/`--all`/the interactive "entity"/"all" modes leave it out entirely; `--file`
+is its only path, and that only ever removes the local file (there's nothing remote to delete for
+one). `prompts-partials` has no DELETE endpoint - "removing" a prompt's partials is pushing blank
+content instead (`entityRegistry.ts`'s `deleteByBlanking`), so `--file`/`--entity`/`--all` all still
+work for it, just via that push rather than a real delete call. `mfa` has neither a real `delete()`
+nor a `deleteByBlanking` - there's genuinely nothing this command can do to one of its sub-resources
+remotely (they're not deletable, any more than tenant settings are) - it's excluded from
+`--entity`/`--all`/the interactive "entity"/"all" modes the same way a singleton is, and `--file`
+falls back to removing only the local file.

@@ -63,10 +63,20 @@ export interface EntityDefinition {
     id: string,
     body: Record<string, unknown>
   ): Promise<Record<string, unknown>>;
-  // Permanently removes a record from the tenant - what `delete` uses. Every non-singleton entity
-  // module has its own delete already at the management-api layer, so this is only optional for a
-  // singleton (delete doesn't apply to one - see delete.ts).
+  // Permanently removes a record from the tenant - what `delete` uses. Optional for a singleton
+  // (delete doesn't apply to one - see delete.ts) and for an entity with no DELETE endpoint at all
+  // (see deleteByBlanking below) - mfa/prompts-partials are both non-singleton collections with
+  // neither.
   delete?(api: Auth0ManagementApiClient, id: string): Promise<void>;
+  // Optional: for an entity with no DELETE endpoint - the Management API models "nothing
+  // configured" as empty/blank content instead (prompts-partials: clearing a prompt's partials is
+  // just pushing `{}`). deleteEntity.ts/delete.ts call this in delete()'s place whenever delete
+  // itself is undefined - canDeleteEntity (deleteEntity.ts) treats having either one as "this
+  // entity supports delete," so an entity with neither (mfa, today) is excluded from delete's
+  // orphan-scan modes the same way a singleton already is, and --file falls back to removing only
+  // the local file for one. Mutually exclusive with delete in practice - an entity either has a
+  // real endpoint or doesn't - though nothing enforces that explicitly.
+  deleteByBlanking?(api: Auth0ManagementApiClient, id: string): Promise<void>;
   // Optional: a last-second transform of the record right before `update` is called with it, for
   // a push only (never create/import) - lets an entity apply tenant-local config (e.g.
   // .auth0vant.json, see settingsFlagsConfig.ts) without every entity's update() needing a
@@ -250,6 +260,14 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     list: (api) => listPromptPartialsRecords(api),
     get: (api, id) => getPromptPartialsRecord(api, id),
     update: (api, id, body) => updatePromptPartialsRecord(api, id, body),
+    // There's no DELETE endpoint for a prompt's partials - "removing" one is pushing blank content
+    // instead, same as clearing it by hand would be (see this entity's own decisions in
+    // "009 Add universal login template and partials.md"). Reuses update() with an empty body
+    // rather than a separate request builder - updatePromptPartialsRecord already strips the
+    // synthetic id and sends whatever's left straight through to api.promptPartials.set().
+    deleteByBlanking: async (api, id) => {
+      await updatePromptPartialsRecord(api, id, {});
+    },
     // Synthetic, same reasoning as "mfa" above - /prompts/{prompt}/partials has no id of its own,
     // just a fixed prompt name in the path.
     identifierField: "id",

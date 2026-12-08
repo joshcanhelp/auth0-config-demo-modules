@@ -9,6 +9,7 @@ import {
 } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import {
+  canDeleteEntity,
   deleteRemoteRecords,
   deleteSingleFile,
   planRemoteDeletion,
@@ -19,7 +20,11 @@ import {
   type Auth0ManagementApiClient,
   type EntityDefinition,
 } from "../entityRegistry.js";
-import { localEntityNames, localFileNames } from "../localEntityFiles.js";
+import {
+  hasCodeSidecars,
+  localEntityNames,
+  localFileNames,
+} from "../localEntityFiles.js";
 import { reconcileActionModuleDeletion } from "../reconcileModuleVersion.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 import { resolveTenantDomain } from "../resolveTenantDomain.js";
@@ -42,7 +47,7 @@ function requireEntity(name: string): EntityDefinition {
 }
 
 function fileLabel(entity: EntityDefinition, baseFileName: string): string {
-  return entity.codeField
+  return hasCodeSidecars(entity)
     ? `${entity.name}/${baseFileName}/`
     : `${entity.name}/${baseFileName}.json`;
 }
@@ -84,6 +89,11 @@ async function deleteOrphansAndReport(
     !entity.isSingleton,
     `"${entity.name}" is a singleton - there are no orphaned records to scan for. Use --file ` +
       `to remove its local file instead; there's never anything to delete remotely for it.`
+  );
+  assert(
+    canDeleteEntity(entity),
+    `"${entity.name}" has no way to remove a record from the tenant - use --file to remove ` +
+      `its local file instead; there's never anything to delete remotely for it.`
   );
   const { orphanedRemoteRecords, localOnlyFileNames } = await planRemoteDeletion(
     api,
@@ -209,10 +219,13 @@ async function promptAndDelete(
   );
 
   if (mode === "all") {
-    // Orphan-scanning needs a list() to diff against - a singleton never has one, so it's left
-    // out of this sweep entirely (its only delete path is --file, local-only - see
-    // deleteOrphansAndReport's own assert).
-    for (const entity of ENTITY_REGISTRY.filter((e) => !e.isSingleton)) {
+    // Orphan-scanning needs a list() to diff against - a singleton never has one, and an entity
+    // with no way to remove a record remotely (canDeleteEntity) has nothing this sweep could ever
+    // do - both are left out entirely (their only delete path is --file, local-only - see
+    // deleteOrphansAndReport's own asserts).
+    for (const entity of ENTITY_REGISTRY.filter(
+      (e) => !e.isSingleton && canDeleteEntity(e)
+    )) {
       await deleteOrphansAndReport(api, tenantDir, entity, prompts, false, domain);
     }
     return;
@@ -221,7 +234,7 @@ async function promptAndDelete(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.filter((e) => !e.isSingleton).map((e) => ({
+      ENTITY_REGISTRY.filter((e) => !e.isSingleton && canDeleteEntity(e)).map((e) => ({
         label: e.name,
         value: e,
       }))
@@ -318,8 +331,11 @@ async function runDelete(options: DeleteOptions, prompts: PromptSession): Promis
   }
 
   if (options.all) {
-    // See promptAndDelete's own "all" branch - a singleton has no orphans to scan for.
-    for (const entity of ENTITY_REGISTRY.filter((e) => !e.isSingleton)) {
+    // See promptAndDelete's own "all" branch - neither a singleton nor an entity with no way to
+    // remove a record remotely has any orphans this sweep could ever act on.
+    for (const entity of ENTITY_REGISTRY.filter(
+      (e) => !e.isSingleton && canDeleteEntity(e)
+    )) {
       await deleteOrphansAndReport(api, tenantDir, entity, prompts, options.yes, domain);
     }
     return;

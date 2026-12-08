@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ManagementApiError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
 import {
+  canDeleteEntity,
   deleteRemoteRecords,
   deleteSingleFile,
   planRemoteDeletion,
@@ -34,6 +35,27 @@ const fakeSingletonEntity: EntityDefinition = {
   fileName: () => "settings",
 };
 
+// Mirrors prompts-partials - no real delete() endpoint, "removing" a record is pushing blank
+// content instead.
+const fakeBlankableEntity: EntityDefinition = {
+  name: "prompts-partials",
+  list: async () => [],
+  get: async () => ({}),
+  update: async (_api, _id, body) => body,
+  identifierField: "id",
+  fileName: (record) => String(record.id),
+};
+
+// Mirrors mfa - no delete() and no deleteByBlanking either; nothing this can ever do remotely.
+const fakeUndeletableEntity: EntityDefinition = {
+  name: "mfa",
+  list: async () => [],
+  get: async () => ({}),
+  update: async (_api, _id, body) => body,
+  identifierField: "id",
+  fileName: (record) => String(record.id),
+};
+
 const fakeApi = {} as Auth0ManagementApiClient;
 
 async function writeLocalFile(
@@ -44,6 +66,22 @@ async function writeLocalFile(
   await mkdir(join(dir, "clients"), { recursive: true });
   await writeFile(join(dir, "clients", `${fileName}.json`), JSON.stringify(record));
 }
+
+describe("canDeleteEntity", () => {
+  it("is true for an entity with a real delete()", () => {
+    expect(canDeleteEntity(fakeEntity)).toBe(true);
+  });
+
+  it("is true for an entity with only deleteByBlanking", () => {
+    expect(
+      canDeleteEntity({ ...fakeBlankableEntity, deleteByBlanking: async () => {} })
+    ).toBe(true);
+  });
+
+  it("is false for an entity with neither", () => {
+    expect(canDeleteEntity(fakeUndeletableEntity)).toBe(false);
+  });
+});
 
 describe("planRemoteDeletion", () => {
   let dir: string;
@@ -163,6 +201,31 @@ describe("deleteRemoteRecords", () => {
       deleteRemoteRecords(fakeApi, entity, [{ id: "abc123", label: "My App" }])
     ).rejects.toThrow(/500/);
   });
+
+  it("calls deleteByBlanking instead, for an entity with no real delete()", async () => {
+    const blankedCalls: string[] = [];
+    const entity: EntityDefinition = {
+      ...fakeBlankableEntity,
+      deleteByBlanking: async (_api, id) => {
+        blankedCalls.push(id);
+      },
+    };
+
+    const result = await deleteRemoteRecords(fakeApi, entity, [
+      { id: "login", label: "login" },
+    ]);
+
+    expect(result).toEqual(["login"]);
+    expect(blankedCalls).toEqual(["login"]);
+  });
+
+  it("throws clearly for an entity with neither delete nor deleteByBlanking", async () => {
+    await expect(
+      deleteRemoteRecords(fakeApi, fakeUndeletableEntity, [
+        { id: "settings", label: "settings" },
+      ])
+    ).rejects.toThrow(/no way to remove/);
+  });
 });
 
 describe("deleteSingleFile", () => {
@@ -266,5 +329,45 @@ describe("deleteSingleFile", () => {
     await deleteSingleFile(fakeApi, dir, fakeSingletonEntity, "settings");
 
     await expect(access(join(dir, "settings", "settings.json"))).rejects.toThrow();
+  });
+
+  it("pushes blank content via deleteByBlanking, then removes the local file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await mkdir(join(dir, "prompts-partials", "login", "login"), { recursive: true });
+    await writeFile(
+      join(dir, "prompts-partials", "login", "metadata.json"),
+      JSON.stringify({ id: "login" })
+    );
+    await writeFile(
+      join(dir, "prompts-partials", "login", "login", "form-content-end.liquid"),
+      "{{ a }}"
+    );
+    let blankedId: string | undefined;
+    const entity: EntityDefinition = {
+      ...fakeBlankableEntity,
+      nestedCodeFields: true,
+      codeFileExtension: ".liquid",
+      deleteByBlanking: async (_api, id) => {
+        blankedId = id;
+      },
+    };
+
+    await deleteSingleFile(fakeApi, dir, entity, "login");
+
+    expect(blankedId).toBe("login");
+    await expect(access(join(dir, "prompts-partials", "login"))).rejects.toThrow();
+  });
+
+  it("only removes the local file for an entity with neither delete nor deleteByBlanking", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await mkdir(join(dir, "mfa"), { recursive: true });
+    await writeFile(
+      join(dir, "mfa", "settings.json"),
+      JSON.stringify({ id: "settings", mfa_session_inactivity_timeout: 3600 })
+    );
+
+    await deleteSingleFile(fakeApi, dir, fakeUndeletableEntity, "settings");
+
+    await expect(access(join(dir, "mfa", "settings.json"))).rejects.toThrow();
   });
 });
