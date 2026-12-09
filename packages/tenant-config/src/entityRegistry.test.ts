@@ -172,6 +172,25 @@ describe("universal-login-template", () => {
   });
 });
 
+describe("branding", () => {
+  const entity = findEntityDefinition("branding")!;
+
+  // Deeper coverage (list/get/update dispatch, the 404-skip, the get-or-create branch) lives in
+  // brandingEntity.test.ts - this just confirms the registry entry itself is wired the way "mfa"
+  // is: a non-singleton with a synthetic identifierField, no create/delete.
+  it("is registered as a non-singleton with a synthetic identifierField, no create/delete", () => {
+    expect(entity.isSingleton).toBeUndefined();
+    expect(entity.identifierField).toBe("id");
+    expect(entity.create).toBeUndefined();
+    expect(entity.delete).toBeUndefined();
+  });
+
+  it("names its file after the record's own synthetic id", () => {
+    expect(entity.fileName({ id: "settings" })).toBe("settings");
+    expect(entity.fileName({ id: "theme" })).toBe("theme");
+  });
+});
+
 describe("prompts-partials", () => {
   const entity = findEntityDefinition("prompts-partials")!;
 

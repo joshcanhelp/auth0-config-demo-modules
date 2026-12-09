@@ -25,6 +25,11 @@ import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import { getMfaRecord, listMfaRecords, updateMfaRecord } from "./mfaEntity.js";
 import {
+  getBrandingRecord,
+  listBrandingRecords,
+  updateBrandingRecord,
+} from "./brandingEntity.js";
+import {
   getPromptPartialsRecord,
   listPromptPartialsRecords,
   updatePromptPartialsRecord,
@@ -282,6 +287,22 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     codeFileExtension: ".liquid",
     // Always the same file - there's only ever one record, matching settings' own convention.
     fileName: () => "template",
+  },
+  {
+    name: "branding",
+    // Groups two independent Management API resources (branding settings, the theme) under one
+    // local directory - neither has a meaningful id of its own, so each gets a synthetic one, same
+    // pattern as "mfa" just below for Guardian/MFA's own disparate sub-resources. See
+    // brandingEntity.ts.
+    list: (api) => listBrandingRecords(api),
+    get: (api, id) => getBrandingRecord(api, id),
+    update: (api, id, body) => updateBrandingRecord(api, id, body),
+    // No create()/delete() - "settings" always exists (nothing to create/delete), and "theme"
+    // goes through updateBrandingRecord's own get-or-create branching on every update instead (see
+    // brandingThemeEntity.ts); deleting a theme would mean new, singleton-specific delete handling
+    // out of scope here, same reasoning as universal-login-template's own README.
+    identifierField: "id",
+    fileName: (record) => String(record.id),
   },
   {
     name: "mfa",

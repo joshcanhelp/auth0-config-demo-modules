@@ -268,6 +268,119 @@ Template`), needing no templates directory at all, same as those two. Prompts on
   the post-import CNAME reporting.
 - Build/test/lint/format all green (999 tests passing).
 
+## Branding themes - built 2026-12-09
+
+Implemented per the decision confirmed earlier: the create-or-update branching lives inside the
+singleton's own `update()` closure, not a new `EntityDefinition` mechanism - option (a) from the
+original review.
+
+- `packages/core/src/management-api/branding-themes/` - thin, mechanical primitives only
+  (`get-default-theme.ts`/`create-theme.ts`/`update-theme.ts`), mirroring the three real endpoints
+  1:1, same as every other entity module - deliberately does **not** contain the get-or-create
+  decision itself (see this project's own boundary: sequencing belongs in `packages/tenant-config`,
+  not here).
+  - Confirmed against the real SDK: `CreateBrandingThemeRequestContent`/
+    `UpdateBrandingThemeRequestContent` are identical in shape to `GetBrandingThemeResponseContent`
+    minus `themeId` (server-assigned, stripped by both `create-theme.ts`/`update-theme.ts`) - no
+    live secrets anywhere in this resource.
+  - Both `create`/`update` use the `update:branding` scope, not a dedicated create scope -
+    confirmed via the OpenAPI reference, not assumed.
+  - **`get()`'s 400-to-404 normalization** - `GET /branding/themes/default` 404s when no theme's
+    been created yet, but can also 400 when Universal Login customization isn't enabled on the
+    tenant at all (confirmed against `auth0-deploy-cli`'s own `getThemes()` - its 404/400 split).
+    Both mean "nothing to pull" in practice, so `get()` normalizes a 400 into a `ManagementApiError`
+    with status 404 before it ever leaves this module - `pullEntity.ts`'s existing singleton-404
+    handling (the same path `universal-login-template` already relies on, see project 009) then
+    covers both with zero changes needed there.
+  - **No `delete()`** - branding themes do have a real `DELETE /branding/themes/:themeId` endpoint,
+    but every singleton is filtered out of this project's delete code paths today regardless
+    (`deleteEntity.ts`, `commands/delete.ts`) - same reasoning as `universal-login-template`'s own
+    scope decision in project 009, not re-litigated here.
+- `packages/tenant-config/src/brandingThemeEntity.ts` (`updateBrandingTheme`) - the actual
+  get-or-create branching: calls `api.brandingThemes.get()` first (catching only a 404 - anything
+  else rethrows), then `create()` if nothing exists or `update(current.themeId, ...)` if it does.
+  Strips the local record's own `themeId` field once here (kept in local config for reference, same
+  as every other read-only field in this project, but neither endpoint accepts it) rather than
+  duplicating that strip in both branches.
+- `entityRegistry.ts`: new `"branding-theme"` singleton entry (`isSingleton: true`, no
+  `create`/`delete`/`identifierField`, `fileName: () => "theme"`, matching `settings`/
+  `universal-login-template`'s own convention) - `update` delegates straight to
+  `updateBrandingTheme`, the one singleton `update` closure in the registry that isn't a plain
+  pass-through.
+- **Cast-through-`unknown` needed again** - `GetBrandingThemeResponseContent`/
+  `CreateBrandingThemeRequestContent`/`UpdateBrandingThemeRequestContent` are plain interfaces with
+  no catch-all index signature, same wrinkle `custom-domains` hit - every call site casts through
+  `unknown` first.
+- Tests: `create-theme.test.ts`/`update-theme.test.ts` (the `themeId` strip, both directions),
+  `branding-themes/index.test.ts` (the 400→404 normalization, a plain 404 passing through
+  untouched, any other error rethrown, scopes), `brandingThemeEntity.test.ts` (create vs. update
+  branch, non-404 rethrow), and `entityRegistry.test.ts`'s own `describe("branding-theme", ...)`
+  block (matching `settings`/`universal-login-template`'s existing per-singleton test shape).
+- `packages/tenant-config/README.md` updated: `pull --all`'s entity list and the `delete` section's
+  singleton list both now include `branding-theme`, plus a new paragraph (next to `custom-domains`'s
+  own) explaining the create-or-update wrinkle and the 400/404 "nothing to pull" cases.
+- **Not built this pass**: `generate` support for `branding-theme` - not asked for this session
+  (only custom domains got a built-in `generate` handler); revisit together if wanted, same as
+  every other entity's `generate` gap noted elsewhere in this project's history.
+- Build/test/lint/format all green (1020 tests passing).
+
+## Branding restructured into one `"branding"` entity (settings + theme) - 2026-12-09
+
+User follow-up, prompted by comparing `GET /branding` against the theme data directly (see that
+conversation): the two are independent API resources with no shared data and no sync between them
+(confirmed by diffing SDK types - the theme has no `favicon_url` equivalent at all, and its own
+`page_background.background_color` is a plain string, no gradient support, unlike `/branding`'s own
+`colors.page_background`). Despite that, the user wanted both grouped under one local `branding/`
+directory rather than two unrelated top-level ones - modeled explicitly after how `mfa` already
+groups Guardian/MFA's disparate sub-resources. Confirmed with the user first (since Auth0 only ever
+discovers **one** theme - no list endpoint, `auth0-deploy-cli`'s own comment says "singletons, at
+most one per tenant" - "all the available themes as separate files" turned out not to be
+achievable/meaningful as a true multi-file collection): landed on a single `theme.json` next to
+`settings.json`, not a `themes/` directory, matching that even `mfa`'s own "factors" sub-resource
+(a real list) is still one file with an array inside, never one file per item.
+
+- **New `packages/core/src/management-api/branding-settings/`** - `get-branding.ts`/
+  `update-branding.ts` (`GET`/`PATCH /branding`), rolled up by `createBrandingNamespace`. No field
+  stripping at all - confirmed `GetBrandingResponseContent`/`UpdateBrandingRequestContent` have
+  exactly the same four fields (`colors`/`favicon_url`/`logo_url`/`font`), nothing read-only in
+  between - the simplest entity module built so far. Wired into the composition root as
+  `api.branding` (singular - `api.brandingThemes` stays separate, unchanged).
+- **The standalone `"branding-theme"` singleton entity is gone**, replaced by `"branding"`: a
+  non-singleton with synthetic `identifierField: "id"`, same shape as `"mfa"`. New
+  `packages/tenant-config/src/brandingEntity.ts` (`listBrandingRecords`/`getBrandingRecord`/
+  `updateBrandingRecord`) dispatches two synthetic ids - `"settings"` (new, straight to
+  `api.branding`) and `"theme"` (unchanged logic, still `brandingThemeEntity.ts`'s
+  `updateBrandingTheme` - that file and its own get-or-create branching weren't touched, just
+  rehomed as one case in a dispatcher instead of the registry's own `update` closure directly).
+  `listBrandingRecords` skips the theme the same way `mfaEntity.ts` skips an unconfigured
+  sub-resource (404, already normalized from a 400 by `branding-themes/index.ts` - no change needed
+  there either).
+- **No new generic machinery needed for clone/delete** - `"branding"` has no `create()`/`delete()`
+  for either sub-resource, exactly the same shape `"mfa"` already has, so it automatically inherits
+  the exact same, already-correct handling project 009 built generically
+  (`canDeleteEntity`/`cloneSingleFile`'s `!entity.create` check) - nothing needed changing in
+  `deleteEntity.ts`/`cloneEntity.ts`/`commands/delete.ts` for this.
+- Directory: `tenants/<tenant>/branding/settings.json` + `tenants/<tenant>/branding/theme.json`.
+- Tests: `branding-settings/index.test.ts`/`update-branding.test.ts`, `brandingEntity.test.ts`
+  (dispatch for both ids, the 404-skip, the re-throw-on-other-errors case, `"theme"` deferring to
+  `updateBrandingTheme`), and `entityRegistry.test.ts`'s own `describe("branding", ...)` - now a
+  thin wiring smoke test (no create/delete, synthetic identifierField, fileName from the record's
+  own id) mirroring how `mfaEntity.ts`'s own registry entry has no equivalent deep test (the real
+  coverage lives in the entity file itself) - replaced the old, now-stale `"branding-theme"`
+  describe block.
+- `branding-themes/README.md` updated: the "singleton" framing in its 400-to-404 and no-`delete()`
+  sections was no longer accurate once `"branding"` stopped being registered as a singleton -
+  corrected to describe the real mechanism (`brandingEntity.ts`'s 404-skip,
+  `canDeleteEntity`/`!entity.create`) instead.
+- `packages/tenant-config/README.md` updated throughout: `pull --all`'s entity list now says
+  `branding` instead of `branding-theme`; the explanatory paragraph was rewritten to cover both
+  sub-resources and why they're independent data; the `delete` section's singleton list dropped
+  `branding-theme` (no longer a singleton) and its "no delete()" sentence now covers `branding`
+  alongside `mfa`.
+- Build/test/lint/format all green (1034 tests passing).
+
 ## Next step
 
-Branding themes, then prompts custom text - neither started yet.
+Prompts custom text - not started yet. See this plan's own "Net shape" note above (2D key, prompt x
+language, language list sourced from `api.settings.get()`'s `enabled_locales` - no new API call
+needed) before starting.

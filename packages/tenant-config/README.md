@@ -107,7 +107,7 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
   actually exists under `packages/core/src/management-api/` (today: `clients`, `custom-domains`,
-  `action-modules`, `actions`, `settings`, `universal-login-template`, `mfa`, and
+  `action-modules`, `actions`, `settings`, `universal-login-template`, `branding`, `mfa`, and
   `prompts-partials`). A new entity becomes pullable by adding one entry there once its
   management-api module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
@@ -155,6 +155,29 @@ through the separate `PATCH /custom-domains/default` endpoint (`entityRegistry.t
 Verifying a new custom domain's DNS ownership (`verify`) and the ad hoc `test` call are both out of
 scope for this project - neither maps onto a plain CRUD write, and `auth0-deploy-cli`'s own handler
 never calls them either.
+
+`branding` covers two independent Management API resources that both affect the login page's
+appearance but share no data: `GET`/`PATCH /branding` (branding settings - `colors`, `favicon_url`,
+`logo_url`, `font`, the Classic Universal Login experience) and the branding theme (`GET
+/branding/themes/default` plus `create`/`update`, the New Universal Login Experience's much more
+granular styling). Changing one never changes the other - confirmed by diffing their SDK types
+directly, e.g. the theme has no `favicon_url` equivalent at all, and its page background only takes
+a solid color, not the gradient `/branding`'s own `colors.page_background` supports. Modeled the
+same way `mfa` groups Guardian/MFA's own disparate sub-resources: neither has a meaningful id of its
+own, so each gets a synthetic one (`settings`, `theme`) - see `brandingEntity.ts` - landing as
+sibling files, `tenants/<tenant>/branding/settings.json` and `tenants/<tenant>/branding/theme.json`,
+rather than two separate top-level directories.
+
+The theme's own write path has a wrinkle `settings`/`universal-login-template` don't have: `create`
+and `update` are genuinely separate API endpoints behind this one logical record (at most one theme
+exists per tenant - there's no `list()` for it). Pushing `theme.json` always goes through
+`brandingEntity.ts`'s dispatch into `brandingThemeEntity.ts`'s `updateBrandingTheme`, which checks
+whether a theme already exists first and calls whichever endpoint actually applies. A tenant that's
+never configured a theme, or one with Universal Login customization disabled entirely, both read as
+"nothing configured" and are skipped during a bulk pull, the same way an unconfigured `mfa`
+sub-resource already is. Neither sub-resource has `create()`/`delete()` - "settings" always exists
+(nothing to create or delete), and the theme's own real `DELETE` endpoint isn't wired in, same
+reasoning as `universal-login-template`'s own scope decision (see `branding-themes/README.md`).
 
 `prompts-partials` covers `/prompts/{prompt}/partials` - custom Liquid snippets inserted into
 specific screens of the New Universal Login experience. There's no list endpoint, so (same as
@@ -401,8 +424,8 @@ scan for - `--entity`/`--all`/the interactive "entity"/"all" modes leave it out 
 is its only path, and that only ever removes the local file (there's nothing remote to delete for
 one). `prompts-partials` has no DELETE endpoint - "removing" a prompt's partials is pushing blank
 content instead (`entityRegistry.ts`'s `deleteByBlanking`), so `--file`/`--entity`/`--all` all still
-work for it, just via that push rather than a real delete call. `mfa` has neither a real `delete()`
-nor a `deleteByBlanking` - there's genuinely nothing this command can do to one of its sub-resources
-remotely (they're not deletable, any more than tenant settings are) - it's excluded from
-`--entity`/`--all`/the interactive "entity"/"all" modes the same way a singleton is, and `--file`
-falls back to removing only the local file.
+work for it, just via that push rather than a real delete call. `mfa` and `branding` both have
+neither a real `delete()` nor a `deleteByBlanking` - there's genuinely nothing this command can do
+to one of their sub-resources remotely (they're not deletable, any more than tenant settings are) -
+each is excluded from `--entity`/`--all`/the interactive "entity"/"all" modes the same way a
+singleton is, and `--file` falls back to removing only the local file.

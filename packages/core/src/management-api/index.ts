@@ -6,6 +6,8 @@ import { createManagementApiClient as createCoreClient } from "./api-client.js";
 import type { ManagementApiClient, ManagementApiClientOptions } from "./api-client.js";
 import { createClientsNamespace } from "./clients/index.js";
 import { createCustomDomainsNamespace } from "./custom-domains/index.js";
+import { createBrandingThemesNamespace } from "./branding-themes/index.js";
+import { createBrandingNamespace } from "./branding-settings/index.js";
 import { createActionModulesNamespace } from "./actions-modules/index.js";
 import { createActionsNamespace } from "./actions/index.js";
 import { createTriggersNamespace } from "./triggers/index.js";
@@ -41,6 +43,8 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     ...core,
     clients: createClientsNamespace(core, options.scopes),
     customDomains: createCustomDomainsNamespace(core, options.scopes),
+    brandingThemes: createBrandingThemesNamespace(core, options.scopes),
+    branding: createBrandingNamespace(core, options.scopes),
     actionModules: createActionModulesNamespace(core, options.scopes),
     actions: createActionsNamespace(core, options.scopes),
     triggers: createTriggersNamespace(core, options.scopes),
