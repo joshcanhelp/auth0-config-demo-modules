@@ -134,8 +134,8 @@ describe("settings", () => {
   });
 });
 
-describe("universal-login-template", () => {
-  const entity = findEntityDefinition("universal-login-template")!;
+describe("branding-ulp", () => {
+  const entity = findEntityDefinition("branding-ulp")!;
 
   it("is registered as a singleton, with no list/create/delete/identifierField", () => {
     expect(entity.isSingleton).toBe(true);

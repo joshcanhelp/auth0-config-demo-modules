@@ -111,7 +111,7 @@ export interface EntityDefinition {
   codeField?: string;
   // Optional: the sidecar file's extension, including the dot. Only meaningful alongside
   // codeField or nestedCodeFields - ignored otherwise. Defaults to ".js" (actions/action-modules'
-  // "code.js"); a Liquid-templated entity (universal-login-template, prompts-partials) sets
+  // "code.js"); a Liquid-templated entity (branding-ulp, prompts-partials) sets
   // ".liquid" instead.
   codeFileExtension?: string;
   // Optional: true when every field but identifierField holds a nested tree of real inline
@@ -274,7 +274,12 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     fileName: () => "settings",
   },
   {
-    name: "universal-login-template",
+    // Named after the local directory this project groups it under ("branding"-adjacent, see
+    // AGENTS.md discussion), not the core management-api module it wraps
+    // (management-api/universal-login-template/, named after the real API endpoint path instead -
+    // the two are allowed to differ, same as "custom-domains" reusing api.customDomains without
+    // renaming that module too).
+    name: "branding-ulp",
     isSingleton: true,
     get: (api) => api.universalLoginTemplate.get(),
     update: (api, _id, body) =>
@@ -300,7 +305,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // No create()/delete() - "settings" always exists (nothing to create/delete), and "theme"
     // goes through updateBrandingRecord's own get-or-create branching on every update instead (see
     // brandingThemeEntity.ts); deleting a theme would mean new, singleton-specific delete handling
-    // out of scope here, same reasoning as universal-login-template's own README.
+    // out of scope here, same reasoning as "branding-ulp" above.
     identifierField: "id",
     fileName: (record) => String(record.id),
   },
@@ -331,7 +336,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // just a fixed prompt name in the path.
     identifierField: "id",
     // Each screen's insertion points are real Liquid source - too large and too markup-like to
-    // want reviewing as JSON strings, same reasoning as universal-login-template's own "body". A
+    // want reviewing as JSON strings, same reasoning as branding-ulp's own "body". A
     // single record can carry several of these (one per screen/insertion-point), not just one -
     // see promptPartialsEntity.ts's own notes.
     nestedCodeFields: true,

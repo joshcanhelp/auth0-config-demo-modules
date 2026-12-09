@@ -42,7 +42,7 @@ const fakeActionEntity: EntityDefinition = {
 };
 
 const fakeTemplateEntity: EntityDefinition = {
-  name: "universal-login-template",
+  name: "branding-ulp",
   isSingleton: true,
   get: async () => ({}),
   update: async () => ({}),
@@ -256,16 +256,17 @@ describe("codeField sidecar round-trip", () => {
   it("uses codeFileExtension for the sidecar file name when set, instead of the .js default", async () => {
     dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
 
-    await writeEntityRecord(dir, fakeTemplateEntity, {
+    const filePath = await writeEntityRecord(dir, fakeTemplateEntity, {
       body: "<!DOCTYPE html>...",
     });
 
-    expect(
-      await readFile(
-        join(dir, "universal-login-template", "template", "body.liquid"),
-        "utf-8"
-      )
-    ).toBe("<!DOCTYPE html>...");
+    // Flattened - a singleton codeField entity has no baseFileName-named subdirectory at all
+    // (see localEntityFiles.ts's recordDirectory); metadata and sidecar sit directly in
+    // branding-ulp/, named by the entity's own fixed baseFileName.
+    expect(filePath).toBe(join(dir, "branding-ulp", "template.json"));
+    expect(await readFile(join(dir, "branding-ulp", "body.liquid"), "utf-8")).toBe(
+      "<!DOCTYPE html>..."
+    );
     expect(await readEntityRecord(dir, fakeTemplateEntity, "template")).toEqual({
       body: "<!DOCTYPE html>...",
     });
@@ -529,6 +530,15 @@ describe("localFileNames", () => {
     await writeFile(join(dir, "prompts-partials", "login", "metadata.json"), "{}");
 
     expect(await localFileNames(dir, fakePartialsEntity)).toEqual(["login"]);
+  });
+
+  it("lists the flat .json file for a singleton codeField entity, not a subdirectory", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "branding-ulp"), { recursive: true });
+    await writeFile(join(dir, "branding-ulp", "template.json"), "{}");
+    await writeFile(join(dir, "branding-ulp", "body.liquid"), "");
+
+    expect(await localFileNames(dir, fakeTemplateEntity)).toEqual(["template"]);
   });
 });
 

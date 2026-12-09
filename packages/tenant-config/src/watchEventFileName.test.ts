@@ -5,7 +5,7 @@ import { baseFileNameFromWatchEvent } from "./watchEventFileName.js";
 
 const clients = findEntityDefinition("clients")!;
 const actions = findEntityDefinition("actions")!;
-const universalLoginTemplate = findEntityDefinition("universal-login-template")!;
+const brandingUlp = findEntityDefinition("branding-ulp")!;
 const promptsPartials = findEntityDefinition("prompts-partials")!;
 
 describe("baseFileNameFromWatchEvent", () => {
@@ -41,21 +41,21 @@ describe("baseFileNameFromWatchEvent", () => {
     ).toBeUndefined();
   });
 
-  it("reads a codeField entity's base file name from its metadata.json, with a non-default codeFileExtension", () => {
-    expect(
-      baseFileNameFromWatchEvent(universalLoginTemplate, "template/metadata.json")
-    ).toBe("template");
+  it("reads a singleton codeField entity's base file name from its flat <baseFileName>.json, with no subdirectory", () => {
+    expect(baseFileNameFromWatchEvent(brandingUlp, "template.json")).toBe("template");
   });
 
-  it("reads a codeField entity's base file name from its sidecar, named by codeField + codeFileExtension rather than the code.js default", () => {
-    expect(
-      baseFileNameFromWatchEvent(universalLoginTemplate, "template/body.liquid")
-    ).toBe("template");
+  it("reads a singleton codeField entity's base file name from its sidecar, sitting flat too", () => {
+    expect(baseFileNameFromWatchEvent(brandingUlp, "body.liquid")).toBe("template");
   });
 
-  it("ignores a codeField entity event for a file that isn't its own sidecar name, even with a matching extension", () => {
+  it("ignores a singleton codeField entity event for a file that isn't its own sidecar name, even with a matching extension", () => {
+    expect(baseFileNameFromWatchEvent(brandingUlp, "other.liquid")).toBeUndefined();
+  });
+
+  it("ignores a singleton codeField entity event nested in a subdirectory - it's never one level deep", () => {
     expect(
-      baseFileNameFromWatchEvent(universalLoginTemplate, "template/other.liquid")
+      baseFileNameFromWatchEvent(brandingUlp, "template/body.liquid")
     ).toBeUndefined();
   });
 

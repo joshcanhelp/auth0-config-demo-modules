@@ -7,41 +7,73 @@ import { sortKeysDeep } from "./sortKeysDeep.js";
 // Local-file I/O shared by both pull and push, so neither depends on the other - each builds on
 // this the same way.
 
-// Whether this entity's records live in their own directory (metadata.json plus one or more code
-// sidecars) rather than as a flat <baseFileName>.json - true for a single named codeField
-// (actions, action-modules, universal-login-template) and for nestedCodeFields (prompts-partials,
-// which has several). Exported - watch.ts and watchEventFileName.ts need the same "does this
-// entity store records as a directory" check and shouldn't each re-derive it.
+// Whether this entity's records keep a code sidecar next to their metadata (one named codeField -
+// actions, action-modules, branding-ulp - or several, nestedCodeFields - prompts-partials) rather
+// than being a flat <baseFileName>.json with everything inlined. Exported - watch.ts and
+// watchEventFileName.ts need the same check and shouldn't each re-derive it. Note this doesn't by
+// itself mean "lives in its own subdirectory" - see recordDirectory below for the one exception
+// (a singleton skips the subdirectory entirely).
 export function hasCodeSidecars(entity: EntityDefinition): boolean {
   return Boolean(entity.codeField || entity.nestedCodeFields);
 }
 
-// Where a record's own metadata file lives. A plain entity (clients) is a flat
-// <entity.name>/<baseFileName>.json; an entity with code sidecars (see hasCodeSidecars) gets its
-// own directory instead - <entity.name>/<baseFileName>/metadata.json - so the metadata and its
-// code sidecar(s) live side by side as a self-contained unit, matching the convention `generate`'s
-// action handler's own *template* directories already use (metadata.json + code.js together) -
-// this just makes the real tenant output match that, instead of splitting the two.
-function metadataFilePath(
+// The directory a record's metadata file and any code sidecar(s) live in together - the entity's
+// own top-level directory directly for a singleton (there's only ever one record, so a
+// baseFileName-named subdirectory under it would just be one more layer with nothing to
+// disambiguate - see branding-ulp), or <entity.name>/<baseFileName>/ for a normal multi-record
+// codeField/nestedCodeFields entity (actions, prompts-partials), where several different records
+// need their own directory to avoid colliding with each other's sidecars. Only meaningful for a
+// hasCodeSidecars entity - a plain entity (clients) has no shared directory, just its own flat
+// <baseFileName>.json.
+function recordDirectory(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): string {
-  return hasCodeSidecars(entity)
-    ? join(tenantDir, entity.name, baseFileName, "metadata.json")
-    : join(tenantDir, entity.name, `${baseFileName}.json`);
+  return entity.isSingleton
+    ? join(tenantDir, entity.name)
+    : join(tenantDir, entity.name, baseFileName);
+}
+
+// Same as recordDirectory, but tenantDir-relative (as stored in a codeField's JSON placeholder
+// path, or a nestedCodeFields leaf's) - see writeEntityRecord/writeNestedCodeFields below.
+function recordDirectoryRelative(entity: EntityDefinition, baseFileName: string): string {
+  return entity.isSingleton ? `./${entity.name}` : `./${entity.name}/${baseFileName}`;
+}
+
+// Where a record's own metadata file lives. A plain entity (clients) is a flat
+// <entity.name>/<baseFileName>.json. An entity with code sidecars (see hasCodeSidecars) keeps its
+// metadata next to its sidecar(s) as a self-contained unit (matching the convention `generate`'s
+// action handler's own *template* directories already use - metadata.json + code.js together) -
+// named "metadata.json" when several records share the entity's directory and need their own
+// subdirectory to tell them apart (actions, action-modules, prompts-partials), or
+// "<baseFileName>.json" sitting flat when there's only ever one record at all (a singleton -
+// branding-ulp), same naming convention a plain entity's own flat file already uses, just with a
+// sidecar next to it instead of everything inlined.
+export function metadataFilePath(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string
+): string {
+  if (!hasCodeSidecars(entity)) {
+    return join(tenantDir, entity.name, `${baseFileName}.json`);
+  }
+  const dir = recordDirectory(tenantDir, entity, baseFileName);
+  return entity.isSingleton
+    ? join(dir, `${baseFileName}.json`)
+    : join(dir, "metadata.json");
 }
 
 // The extension every code sidecar for this entity is written with - ".js" by default
-// (actions/action-modules), ".liquid" for Liquid-templated entities (universal-login-template,
+// (actions/action-modules), ".liquid" for Liquid-templated entities (branding-ulp,
 // prompts-partials).
 function sidecarExtension(entity: EntityDefinition): string {
   return entity.codeFileExtension ?? ".js";
 }
 
 // The sidecar's own filename - "code.js" for actions/action-modules (entity.codeField "code",
-// entity.codeFileExtension left at its ".js" default), "body.liquid" for universal-login-template
-// (codeField "body", codeFileExtension ".liquid").
+// entity.codeFileExtension left at its ".js" default), "body.liquid" for branding-ulp (codeField
+// "body", codeFileExtension ".liquid").
 function codeSidecarFileName(entity: EntityDefinition): string {
   return `${entity.codeField}${sidecarExtension(entity)}`;
 }
@@ -62,7 +94,7 @@ async function writeNestedCodeFields(
   pathSegments: string[]
 ): Promise<unknown> {
   if (typeof value === "string") {
-    const relativePath = `./${entity.name}/${baseFileName}/${pathSegments.join("/")}${sidecarExtension(entity)}`;
+    const relativePath = `${recordDirectoryRelative(entity, baseFileName)}/${pathSegments.join("/")}${sidecarExtension(entity)}`;
     const absolutePath = join(tenantDir, relativePath);
     await mkdir(dirname(absolutePath), { recursive: true });
     await writeFile(absolutePath, value);
@@ -133,11 +165,11 @@ function hasAnyCodeContent(value: unknown): boolean {
 // When entity.codeField is set (actions, action-modules), that field's value is the Management
 // API's real inline source - too large and too code-like to want reviewing as a JSON string. It's
 // written out to a sidecar file next to metadata.json instead (same directory - see
-// metadataFilePath above), with the JSON holding a tenantDir-relative path in its place
-// (./<entity.name>/<baseFileName>/<sidecar file name> - see codeSidecarFileName above) purely for
-// human readability (git diffs, etc.) - nothing reads that string back to find the sidecar (see
-// readEntityRecord), since it can't be kept in sync with a directory someone renamed by hand
-// outside this tool.
+// metadataFilePath/recordDirectory above), with the JSON holding a tenantDir-relative path in its
+// place (./<entity.name>/<baseFileName>/<sidecar file name> - or just ./<entity.name>/<sidecar
+// file name> for a singleton, see recordDirectoryRelative above) purely for human readability (git
+// diffs, etc.) - nothing reads that string back to find the sidecar (see readEntityRecord), since
+// it can't be kept in sync with a directory someone renamed by hand outside this tool.
 export async function writeEntityRecord(
   tenantDir: string,
   entity: EntityDefinition,
@@ -157,7 +189,7 @@ export async function writeEntityRecord(
       ([key, value]) => key !== entity.identifierField && hasAnyCodeContent(value)
     )
   ) {
-    await rm(join(tenantDir, entity.name, baseFileName), {
+    await rm(recordDirectory(tenantDir, entity, baseFileName), {
       recursive: true,
       force: true,
     });
@@ -168,7 +200,7 @@ export async function writeEntityRecord(
 
   let toWrite = record;
   if (entity.codeField && typeof record[entity.codeField] === "string") {
-    const relativePath = `./${entity.name}/${baseFileName}/${codeSidecarFileName(entity)}`;
+    const relativePath = `${recordDirectoryRelative(entity, baseFileName)}/${codeSidecarFileName(entity)}`;
     await writeFile(join(tenantDir, relativePath), record[entity.codeField] as string);
     toWrite = { ...record, [entity.codeField]: relativePath };
   } else if (entity.nestedCodeFields) {
@@ -235,14 +267,12 @@ export async function readEntityRecord(
 
   if (entity.codeField && typeof record[entity.codeField] === "string") {
     const codePath = join(
-      tenantDir,
-      entity.name,
-      baseFileName,
+      recordDirectory(tenantDir, entity, baseFileName),
       codeSidecarFileName(entity)
     );
     record[entity.codeField] = await readFile(codePath, "utf-8");
   } else if (entity.nestedCodeFields) {
-    const baseDir = join(tenantDir, entity.name, baseFileName);
+    const baseDir = recordDirectory(tenantDir, entity, baseFileName);
     const tree = await readNestedCodeFieldsTree(baseDir, sidecarExtension(entity));
     return entity.identifierField && typeof record[entity.identifierField] === "string"
       ? { [entity.identifierField]: record[entity.identifierField], ...tree }
@@ -253,17 +283,18 @@ export async function readEntityRecord(
 }
 
 // Removes a local record's file(s) from disk - a flat <entity>/<baseFileName>.json, or (for a
-// codeField entity) the whole <entity>/<baseFileName>/ directory, metadata and code sidecar
-// together. Shared by confirmAndRemoveMissingRecord (below) and `delete`'s own
-// deleteEntity.ts, which call this once a removal is already decided rather than duplicating the
-// flat-file-vs-directory branch themselves.
+// codeField/nestedCodeFields entity) the whole record directory (recordDirectory above), metadata
+// and code sidecar(s) together - which for a singleton is the entity's own top-level directory,
+// since that's all it ever holds. Shared by confirmAndRemoveMissingRecord (below) and `delete`'s
+// own deleteEntity.ts, which call this once a removal is already decided rather than duplicating
+// the flat-file-vs-directory branch themselves.
 export async function removeLocalRecord(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<void> {
   if (hasCodeSidecars(entity)) {
-    await rm(join(tenantDir, entity.name, baseFileName), {
+    await rm(recordDirectory(tenantDir, entity, baseFileName), {
       recursive: true,
       force: true,
     });
@@ -283,7 +314,9 @@ export async function confirmAndRemoveMissingRecord(
   baseFileName: string
 ): Promise<boolean> {
   const label = hasCodeSidecars(entity)
-    ? `${entity.name}/${baseFileName}/`
+    ? entity.isSingleton
+      ? `${entity.name}/`
+      : `${entity.name}/${baseFileName}/`
     : `${entity.name}/${baseFileName}.json`;
   const confirmed = await prompts.confirm(
     `"${label}" no longer exists on the tenant - delete the local file${hasCodeSidecars(entity) ? "s" : ""}?`
@@ -322,15 +355,18 @@ export async function localEntityNames(tenantDir: string): Promise<string[]> {
   );
 }
 
-// An entity with code sidecars stores its records as subdirectories
+// A multi-record entity with code sidecars stores its records as subdirectories
 // (<entity.name>/<baseFileName>/metadata.json), not flat files, so the directory name itself is
-// the baseFileName - nothing to strip.
+// the baseFileName - nothing to strip. A singleton codeField entity (branding-ulp) has no such
+// subdirectory at all (see recordDirectory above) - its one metadata file sits flat, named by its
+// own fixed baseFileName, same as any other flat entity's own file, so the usual "strip .json"
+// branch below already finds it correctly with no special-casing needed.
 export async function localFileNames(
   tenantDir: string,
   entity: EntityDefinition
 ): Promise<string[]> {
   const dir = join(tenantDir, entity.name);
-  if (hasCodeSidecars(entity)) {
+  if (hasCodeSidecars(entity) && !entity.isSingleton) {
     return readSubdirectoryNames(dir);
   }
 

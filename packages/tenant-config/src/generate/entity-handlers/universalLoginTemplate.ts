@@ -77,9 +77,9 @@ export async function handleUniversalLoginTemplate(
   templateNames: readonly string[],
   prompts: PromptSession
 ): Promise<void> {
-  const entity = findEntityDefinition("universal-login-template");
+  const entity = findEntityDefinition("branding-ulp");
   if (!entity) {
-    throw new Error('"universal-login-template" isn\'t registered in entityRegistry.ts');
+    throw new Error('"branding-ulp" isn\'t registered in entityRegistry.ts');
   }
 
   // A same-labeled external template overrides the built-in one, same precedent as Partial.
@@ -98,7 +98,7 @@ export async function handleUniversalLoginTemplate(
   const existingBody = await readExistingBody(tenantDir, entity);
   if (existingBody) {
     const overwrite = await prompts.confirm(
-      `"${entity.name}/template/body.liquid" already has content - overwrite?`
+      `"${entity.name}/body.liquid" already has content - overwrite?`
     );
     if (!overwrite) {
       console.log("Cancelled.");

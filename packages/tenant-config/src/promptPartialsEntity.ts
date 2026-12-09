@@ -32,7 +32,7 @@ function isPromptPartialName(id: string): id is PromptPartialName {
 }
 
 // A prompt that's never had partials configured 404s on GET - a real, expected state, not an
-// error, same as universal-login-template's own 404 handling.
+// error, same as branding-ulp's own 404 handling.
 function isUnconfiguredPartialsError(err: unknown): boolean {
   return err instanceof ManagementApiError && err.status === 404;
 }

@@ -17,7 +17,7 @@ import {
 //
 // A singleton (identifierField/list both absent) has exactly one record, exactly one file - no
 // id-matching needed to figure out which file a record belongs to. But unlike a tenant-wide
-// setting that's always configured, some singletons (universal-login-template) simply don't
+// setting that's always configured, some singletons (branding-ulp) simply don't
 // exist yet on a tenant that's never set one - a 404 means that, not an error. Nothing to pull in
 // that case; an existing local file from before it was removed on the tenant is collected into
 // staleFiles instead, same treatment a disappeared collection record gets.

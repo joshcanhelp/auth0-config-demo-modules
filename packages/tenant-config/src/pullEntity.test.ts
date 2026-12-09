@@ -33,7 +33,7 @@ const fakeSingletonEntity: EntityDefinition = {
 };
 
 const fakeOptionalSingletonEntity: EntityDefinition = {
-  name: "universal-login-template",
+  name: "branding-ulp",
   isSingleton: true,
   get: async () => {
     throw new ManagementApiError(404, "/branding/templates/universal-login", "Not Found");
@@ -132,26 +132,23 @@ describe("pullEntity", () => {
     const result = await pullEntity(fakeApi, dir, fakeOptionalSingletonEntity);
 
     expect(result).toEqual({ pulled: [], staleFiles: [] });
-    await expect(access(join(dir, "universal-login-template"))).rejects.toThrow();
+    await expect(access(join(dir, "branding-ulp"))).rejects.toThrow();
   });
 
   it("collects a singleton's existing local file into staleFiles when get() 404s", async () => {
     dir = await mkdtemp(join(tmpdir(), "pull-test-"));
-    await mkdir(join(dir, "universal-login-template", "template"), { recursive: true });
+    await mkdir(join(dir, "branding-ulp"), { recursive: true });
     await writeFile(
-      join(dir, "universal-login-template", "template", "metadata.json"),
-      JSON.stringify({ body: "./universal-login-template/template/body.liquid" })
+      join(dir, "branding-ulp", "template.json"),
+      JSON.stringify({ body: "./branding-ulp/body.liquid" })
     );
-    await writeFile(
-      join(dir, "universal-login-template", "template", "body.liquid"),
-      "<!DOCTYPE html>..."
-    );
+    await writeFile(join(dir, "branding-ulp", "body.liquid"), "<!DOCTYPE html>...");
 
     const result = await pullEntity(fakeApi, dir, fakeOptionalSingletonEntity);
 
     expect(result).toEqual({ pulled: [], staleFiles: ["template"] });
     await expect(
-      access(join(dir, "universal-login-template", "template", "metadata.json"))
+      access(join(dir, "branding-ulp", "template.json"))
     ).resolves.toBeUndefined();
   });
 

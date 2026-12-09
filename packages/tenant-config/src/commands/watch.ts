@@ -59,11 +59,12 @@ function pendingKey(entity: EntityDefinition, baseFileName: string): string {
 
 // Matches the actual on-disk path for a flat entity (clients/My App.json) and the record's own
 // directory for a codeField/nestedCodeFields entity (actions/my-action), whose single record is
-// really metadata.json plus one or more sidecar files - see baseFileNameFromWatchEvent below.
+// really metadata.json plus one or more sidecar files - see baseFileNameFromWatchEvent below. A
+// singleton codeField entity (branding-ulp) has no baseFileName-named subdirectory at all (see
+// localEntityFiles.ts's recordDirectory) - its own top-level directory already is the one record.
 function recordLabel(entity: EntityDefinition, baseFileName: string): string {
-  return hasCodeSidecars(entity)
-    ? `${entity.name}/${baseFileName}`
-    : `${entity.name}/${baseFileName}.json`;
+  if (!hasCodeSidecars(entity)) return `${entity.name}/${baseFileName}.json`;
+  return entity.isSingleton ? `${entity.name}` : `${entity.name}/${baseFileName}`;
 }
 
 // Reads every file about to be watched before the first fs event can possibly arrive, so the

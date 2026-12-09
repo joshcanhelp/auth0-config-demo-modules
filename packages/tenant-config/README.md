@@ -107,9 +107,11 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
   actually exists under `packages/core/src/management-api/` (today: `clients`, `custom-domains`,
-  `action-modules`, `actions`, `settings`, `universal-login-template`, `branding`, `mfa`, and
+  `action-modules`, `actions`, `settings`, `branding-ulp`, `branding`, `mfa`, and
   `prompts-partials`). A new entity becomes pullable by adding one entry there once its
-  management-api module exists.
+  management-api module exists. (`branding-ulp` is named after its own local directory, not the
+  `management-api/universal-login-template/` module it wraps - the two are allowed to differ, same
+  as `custom-domains` reusing a core module without renaming it to match.)
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
   again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
   (skipped if only one exists).
@@ -156,6 +158,17 @@ Verifying a new custom domain's DNS ownership (`verify`) and the ad hoc `test` c
 scope for this project - neither maps onto a plain CRUD write, and `auth0-deploy-cli`'s own handler
 never calls them either.
 
+`branding-ulp` is a singleton (one template per tenant, same as `settings`) whose directory shape
+is flatter than every other codeField entity's own: `tenants/<tenant>/branding-ulp/template.json` +
+`tenants/<tenant>/branding-ulp/body.liquid`, sitting directly in the entity's own directory rather
+than nested one level deeper under a `template/` subdirectory the way `actions`/`action-modules`
+nest each of _their_ records under `<name>/`. That extra nesting exists to keep several different
+records' sidecars from colliding with each other - irrelevant for a singleton, since there's only
+ever the one record, so `localEntityFiles.ts`'s `recordDirectory` skips it entirely for any
+`isSingleton` entity. Named after the local directory this project groups it under, not the core
+`management-api/universal-login-template/` module it wraps (unchanged) - the two are allowed to
+differ, same as `custom-domains` reusing a core module without renaming it to match.
+
 `branding` covers two independent Management API resources that both affect the login page's
 appearance but share no data: `GET`/`PATCH /branding` (branding settings - `colors`, `favicon_url`,
 `logo_url`, `font`, the Classic Universal Login experience) and the branding theme (`GET
@@ -168,7 +181,7 @@ own, so each gets a synthetic one (`settings`, `theme`) - see `brandingEntity.ts
 sibling files, `tenants/<tenant>/branding/settings.json` and `tenants/<tenant>/branding/theme.json`,
 rather than two separate top-level directories.
 
-The theme's own write path has a wrinkle `settings`/`universal-login-template` don't have: `create`
+The theme's own write path has a wrinkle `settings`/`branding-ulp` don't have: `create`
 and `update` are genuinely separate API endpoints behind this one logical record (at most one theme
 exists per tenant - there's no `list()` for it). Pushing `theme.json` always goes through
 `brandingEntity.ts`'s dispatch into `brandingThemeEntity.ts`'s `updateBrandingTheme`, which checks
@@ -177,7 +190,15 @@ never configured a theme, or one with Universal Login customization disabled ent
 "nothing configured" and are skipped during a bulk pull, the same way an unconfigured `mfa`
 sub-resource already is. Neither sub-resource has `create()`/`delete()` - "settings" always exists
 (nothing to create or delete), and the theme's own real `DELETE` endpoint isn't wired in, same
-reasoning as `universal-login-template`'s own scope decision (see `branding-themes/README.md`).
+reasoning as `branding-ulp`'s own scope decision (see `branding-themes/README.md`).
+
+**Why `branding-ulp` isn't a third sub-resource here, despite "it's all branding" being tempting**:
+it would be the only sub-resource needing a code sidecar (`body`, a `.liquid` file) while
+`settings`/`theme` are both plain JSON - and `hasCodeSidecars`/`codeField` are _entity-wide_ flags
+(`localEntityFiles.ts`), not per-record, so declaring `codeField` on `"branding"` to support one
+sub-resource would force `settings.json`/`theme.json` into their own subdirectories too (the exact
+nesting `branding-ulp`'s own rename below was built to get rid of), purely because a sibling
+happens to need a sidecar. Kept separate instead.
 
 `prompts-partials` covers `/prompts/{prompt}/partials` - custom Liquid snippets inserted into
 specific screens of the New Universal Login experience. There's no list endpoint, so (same as
@@ -242,7 +263,7 @@ alongside the built-in insertion points for that screen; a same-named entry over
 built-in rather than showing both. Picking an existing insertion point that already has local
 content prompts to overwrite rather than silently clobbering it.
 
-`ULP Template` (for `universal-login-template`, also covered under `pull`) is the other entity
+`ULP Template` (for `branding-ulp`, also covered under `pull`) is the other entity
 type with a built-in default - a bundled "Starter" option (copied from `auth0-templates`' own
 `ULP Template > Blank`, a minimal `<head>{%- auth0:head -%}</head>`/`<body>{%- auth0:widget
 -%}</body>` skeleton), so generating a
@@ -419,7 +440,7 @@ npm run delete -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.js
 - `--yes` - skips the confirmation prompt; meant for scripting, not everyday use.
 - No mode flag - prompts for one, same shape as `push`/`pull`'s own fallback.
 
-A singleton (`settings`, `universal-login-template`) always exists, so there's never an "orphan" to
+A singleton (`settings`, `branding-ulp`) always exists, so there's never an "orphan" to
 scan for - `--entity`/`--all`/the interactive "entity"/"all" modes leave it out entirely; `--file`
 is its only path, and that only ever removes the local file (there's nothing remote to delete for
 one). `prompts-partials` has no DELETE endpoint - "removing" a prompt's partials is pushing blank

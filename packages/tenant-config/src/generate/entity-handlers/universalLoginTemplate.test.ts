@@ -29,7 +29,7 @@ function fakePrompts(choiceLabel: string, confirmed = false): PromptSession {
   } as unknown as PromptSession;
 }
 
-const entity = findEntityDefinition("universal-login-template")!;
+const entity = findEntityDefinition("branding-ulp")!;
 
 describe("handleUniversalLoginTemplate", () => {
   let dir: string;
@@ -102,21 +102,18 @@ describe("handleUniversalLoginTemplate", () => {
 
   it("prompts before overwriting, and leaves existing content alone when declined", async () => {
     dir = await mkdtemp(join(tmpdir(), "ulp-template-generate-"));
-    await mkdir(join(dir, "universal-login-template", "template"), { recursive: true });
+    await mkdir(join(dir, "branding-ulp"), { recursive: true });
     await writeFile(
-      join(dir, "universal-login-template", "template", "metadata.json"),
-      JSON.stringify({ body: "./universal-login-template/template/body.liquid" })
+      join(dir, "branding-ulp", "template.json"),
+      JSON.stringify({ body: "./branding-ulp/body.liquid" })
     );
-    await writeFile(
-      join(dir, "universal-login-template", "template", "body.liquid"),
-      "{{ keep me }}"
-    );
+    await writeFile(join(dir, "branding-ulp", "body.liquid"), "{{ keep me }}");
 
     const prompts = fakePrompts("Starter", false);
     await handleUniversalLoginTemplate(dir, undefined, [], prompts);
 
     expect(prompts.confirm).toHaveBeenCalledWith(
-      '"universal-login-template/template/body.liquid" already has content - overwrite?'
+      '"branding-ulp/body.liquid" already has content - overwrite?'
     );
     expect(await readEntityRecord(dir, entity, "template")).toEqual({
       body: "{{ keep me }}",
@@ -125,15 +122,12 @@ describe("handleUniversalLoginTemplate", () => {
 
   it("overwrites existing content when confirmed", async () => {
     dir = await mkdtemp(join(tmpdir(), "ulp-template-generate-"));
-    await mkdir(join(dir, "universal-login-template", "template"), { recursive: true });
+    await mkdir(join(dir, "branding-ulp"), { recursive: true });
     await writeFile(
-      join(dir, "universal-login-template", "template", "metadata.json"),
-      JSON.stringify({ body: "./universal-login-template/template/body.liquid" })
+      join(dir, "branding-ulp", "template.json"),
+      JSON.stringify({ body: "./branding-ulp/body.liquid" })
     );
-    await writeFile(
-      join(dir, "universal-login-template", "template", "body.liquid"),
-      "{{ old }}"
-    );
+    await writeFile(join(dir, "branding-ulp", "body.liquid"), "{{ old }}");
 
     await handleUniversalLoginTemplate(dir, undefined, [], fakePrompts("Starter", true));
 

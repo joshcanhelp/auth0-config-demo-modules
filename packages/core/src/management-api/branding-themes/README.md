@@ -12,9 +12,8 @@ follows. This README only covers what's specific to branding themes.
 At most one theme exists per tenant, discoverable only via `GET /branding/themes/default` - there's
 no `list()`. Despite that, `create`/`update` are genuinely separate endpoints (confirmed against
 `auth0-deploy-cli`'s own `ThemesHandler`, which treats this the same way: "Themes are singletons -
-at most one per tenant"). Every other singleton built so far (`settings`,
-`universal-login-template`) only ever calls `update()` - this is the first one needing a
-get-or-create decision at write time.
+at most one per tenant"). Every other singleton built so far (`settings`, `branding-ulp`) only ever
+calls `update()` - this is the first one needing a get-or-create decision at write time.
 
 This module only exposes the three raw primitives (`get`, `create`, `update(themeId, body)`) -
 mirroring the real endpoints 1:1, same as every other entity module. The get-or-create branching

@@ -5,6 +5,7 @@ import type { EntityDefinition } from "./entityRegistry.js";
 import { findPlaceholderNames } from "./keywordPlaceholders.js";
 import {
   localFileNames,
+  metadataFilePath,
   readEntityRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
@@ -34,16 +35,19 @@ async function readDirNames(dir: string): Promise<string[]> {
 // convention inside the JSON either way ("./<entity>/<baseFileName>/code.js"), just not living
 // next to it. Clone needs to recognize this layout on its SOURCE side so an old-format tenant
 // still clones - the destination side (writeEntityRecord, via cloneSingleFile below) always
-// writes the current metadata.json layout regardless of which one the source used, so a clone
-// never perpetuates the legacy split.
+// writes the current layout regardless of which one the source used, so a clone never
+// perpetuates the legacy split. Checks the real current-format path via metadataFilePath (not a
+// hand-rolled duplicate of it) so this stays correct for every shape that function knows about,
+// singleton included - a flattened singleton's own current-format path already happens to be the
+// same flat <baseFileName>.json this function's own legacy check also looks for, so it never
+// reaches a false "legacy" verdict for one.
 async function isLegacyFormatSource(
   tenantDir: string,
   entity: EntityDefinition,
   baseFileName: string
 ): Promise<boolean> {
   if (!entity.codeField) return false;
-  const newFormatPath = join(tenantDir, entity.name, baseFileName, "metadata.json");
-  if (await pathExists(newFormatPath)) return false;
+  if (await pathExists(metadataFilePath(tenantDir, entity, baseFileName))) return false;
   return pathExists(join(tenantDir, entity.name, `${baseFileName}.json`));
 }
 

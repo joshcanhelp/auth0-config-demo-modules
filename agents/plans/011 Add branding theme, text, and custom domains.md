@@ -379,8 +379,79 @@ achievable/meaningful as a true multi-file collection): landed on a single `them
   alongside `mfa`.
 - Build/test/lint/format all green (1034 tests passing).
 
-## Next step
+## `branding-ulp` rename + flattened directory structure - 2026-12-09
 
-Prompts custom text - not started yet. See this plan's own "Net shape" note above (2D key, prompt x
-language, language list sourced from `api.settings.get()`'s `enabled_locales` - no new API call
-needed) before starting.
+User follow-up: `universal-login-template/template/metadata.json` (plus its `body.liquid` sidecar)
+felt unnecessarily nested for something that's only ever one file - asked to rename the entity to
+`branding-ulp` and drop the `template/` subdirectory layer entirely. Also asked whether it should
+fold into `branding` instead (see "Recombine?" below - answered no).
+
+- **`localEntityFiles.ts` generalized, not special-cased.** The `<entity>/<baseFileName>/` nesting
+  every codeField/nestedCodeFields entity used existed to keep several different records' sidecars
+  from colliding - irrelevant for a singleton, since there's only ever the one record. New
+  `recordDirectory`/`recordDirectoryRelative` helpers skip the `baseFileName` segment entirely
+  whenever `entity.isSingleton` is true, used uniformly by `metadataFilePath` (now exported),
+  `writeEntityRecord`/`writeNestedCodeFields`'s sidecar path construction, `readEntityRecord`,
+  `removeLocalRecord`, and `localFileNames`. The flattened metadata file is named
+  `<baseFileName>.json` (`template.json`), not a generic `metadata.json` - deliberately matching
+  the naming convention every plain flat entity (`settings`, `clients`) already uses, so
+  `resolveFileTarget.ts`'s existing 3-segment `--file` handling (`tenants/<tenant>/<entity>/
+<file>.json`) keeps working for the metadata file with zero changes there. (A sidecar `.liquid`
+  file still can't be targeted directly via `--file` - true before this change too, for the
+  non-flattened 4-segment case; not expanded here, out of scope.)
+- **Found and fixed a latent bug while tracing this through**: `cloneEntity.ts`'s
+  `isLegacyFormatSource` hardcoded its own duplicate of the "new format" path instead of calling
+  `metadataFilePath` - harmless before (the duplicate happened to match), but would have
+  misdetected a flattened singleton's current-format file as the legacy auth0-deploy-cli split
+  format (its "legacy" fallback path and the real flattened path are now the same flat
+  `<baseFileName>.json`). Fixed by exporting `metadataFilePath` and having `cloneEntity.ts` call it
+  instead of duplicating the convention.
+- **`watchEventFileName.ts`/`commands/watch.ts`** both needed a singleton branch too -
+  `baseFileNameFromWatchEvent` now matches a flattened singleton's metadata/sidecar filenames
+  directly (zero directory levels deep) instead of assuming one level, and `recordLabel` prints
+  just `${entity.name}` for one instead of `${entity.name}/${baseFileName}`.
+- **Core module left alone.** `packages/core/src/management-api/universal-login-template/` keeps
+  its name - it mirrors the real API endpoint path, not this project's own local entity/directory
+  grouping, same as `custom-domains` reusing `api.customDomains` without renaming that module too.
+  Only the `entityRegistry.ts` entry's own `name` field (and every tenant-config-layer reference to
+  it - the generate handler, test fixtures) changed.
+- **Recombine into `branding` instead of renaming? No** - raised and declined. `branding`'s two
+  existing sub-resources (`settings`, `theme`) are both plain JSON with no sidecar;
+  `hasCodeSidecars`/`codeField` are _entity-wide_ flags, not per-record, so adding `branding-ulp` as
+  a third sub-resource would force `settings.json`/`theme.json` into their own per-id
+  subdirectories too (the exact nesting this rename exists to remove), purely because one sibling
+  needs a Liquid sidecar. Kept separate - documented in `packages/tenant-config/README.md`.
+- Tests updated throughout: `localEntityFiles.test.ts` (flattened write/read round-trip, a new
+  `localFileNames` case for the singleton-codeField shape), `watchEventFileName.test.ts` (flattened
+  match/no-match cases replacing the old nested ones), `pullEntity.test.ts` (its own
+  `fakeOptionalSingletonEntity` fixture, renamed and updated to the flattened path),
+  `entityRegistry.test.ts` (renamed describe block), `generate/entity-handlers/
+universalLoginTemplate.test.ts` (renamed entity lookup, flattened pre-existing-file setup).
+- `packages/tenant-config/README.md` updated: a new explanatory paragraph for `branding-ulp`
+  (why it's flatter than every other codeField entity, and why it stayed out of `branding`), every
+  `universal-login-template` entity-name mention elsewhere in the file renamed, `pull --all`'s
+  entity list updated. `branding-themes/README.md`'s own stale `universal-login-template` mentions
+  (precedent comparisons) renamed too.
+- Build/test/lint/format all green (1036 tests passing).
+
+## `clone` and the branding entities - investigated, not a bug
+
+User observation: none of the branding entities (or `custom-domains`) show up in `clone`. Traced
+`commands/clone.ts`/`cloneEntity.ts` in full - this is working as designed, not a gap:
+`clone`'s interactive/`--all` modes only offer entity types `localEntityNames(sourceTenantDir)`
+finds a directory for (same contract `pull`/`push` already use for their own `--local`/`--all`
+modes) - an entity that's never been pulled for the tenant you're cloning _from_ simply won't
+appear, regardless of how long it's been registered. `cloneEntity.ts`'s own per-record logic
+(`cloneSingleFile`'s `!entity.create` branch, etc.) already handles every one of these entities
+correctly with no special-casing needed - confirmed by reading it end to end, not just by it
+compiling. An explicit `clone --entity branding`/`--entity custom-domains` already works today
+regardless of local state (attempts the clone, reports 0 files cloned if there's nothing there) -
+no code change needed; just `pull` the entity for the source tenant first, or use `--entity`
+explicitly instead of the interactive picker.
+
+## Status: closed
+
+Custom domains, branding settings, the branding theme, and `branding-ulp`'s rename/flatten are all
+built, tested, and documented. The one remaining item from this plan's original scope - prompts
+custom text - continues in
+`agents/plans/013 Add prompts custom text.md`.
