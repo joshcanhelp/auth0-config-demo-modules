@@ -22,7 +22,9 @@ import {
 } from "../cloneEntity.js";
 import {
   ENTITY_REGISTRY,
+  entityLabel,
   findEntityDefinition,
+  sortEntitiesByDisplayName,
   type EntityDefinition,
 } from "../entityRegistry.js";
 import { localEntityNames } from "../localEntityFiles.js";
@@ -123,13 +125,15 @@ async function reportTenantConfigured(
 
 // Offers "all of these at once" alongside each remaining item, same one-shot shortcut
 // push.ts's "Import new files" prompt uses - and skips prompting entirely when there's only one
-// item to pick from.
+// item to pick from. Takes {label, value} pairs rather than bare strings so a caller can show a
+// different label than the value it actually wants back (e.g. an entity's own display label vs.
+// its machine name) - a caller with nothing to distinguish (file names) just passes label === value.
 async function selectMultiple(
   prompts: PromptSession,
   label: string,
-  items: string[]
+  items: { label: string; value: string }[]
 ): Promise<string[]> {
-  if (items.length <= 1) return [...items];
+  if (items.length <= 1) return items.map((item) => item.value);
 
   const remaining = [...items];
   const chosen: string[] = [];
@@ -138,7 +142,7 @@ async function selectMultiple(
       chosen.length > 0 ? `${label} (${chosen.length} chosen so far)` : label,
       [
         { label: `All of these (${remaining.length})`, value: "__all__" },
-        ...remaining.map((name) => ({ label: name, value: name })),
+        ...remaining,
         ...(chosen.length > 0
           ? [{ label: "Done - clone what's chosen", value: "__done__" }]
           : []),
@@ -146,11 +150,14 @@ async function selectMultiple(
     );
     if (choice === "__done__") break;
     if (choice === "__all__") {
-      chosen.push(...remaining);
+      chosen.push(...remaining.map((item) => item.value));
       break;
     }
     chosen.push(choice);
-    remaining.splice(remaining.indexOf(choice), 1);
+    remaining.splice(
+      remaining.findIndex((item) => item.value === choice),
+      1
+    );
   }
   return chosen;
 }
@@ -166,6 +173,9 @@ async function promptAndClone(
   assert(
     localNames.length > 0,
     "Nothing local to clone - no entity directories exist yet for this tenant."
+  );
+  const sortedLocalEntities = sortEntitiesByDisplayName(
+    localNames.map((name) => requireEntity(name))
   );
 
   const mode = await prompts.select<"all" | "entity" | "file">(
@@ -189,7 +199,11 @@ async function promptAndClone(
   }
 
   if (mode === "entity") {
-    const chosenNames = await selectMultiple(prompts, "Which entity types?", localNames);
+    const chosenNames = await selectMultiple(
+      prompts,
+      "Which entity types?",
+      sortedLocalEntities.map((e) => ({ label: entityLabel(e), value: e.name }))
+    );
     for (const name of chosenNames)
       await cloneAndReport(
         sourceTenantDir,
@@ -204,12 +218,16 @@ async function promptAndClone(
   for (;;) {
     const entityName = await prompts.select(
       "Which entity type?",
-      localNames.map((name) => ({ label: name, value: name }))
+      sortedLocalEntities.map((e) => ({ label: entityLabel(e), value: e.name }))
     );
     const entity = requireEntity(entityName);
     const fileNames = await cloneSourceFileNames(sourceTenantDir, entity);
     assert(fileNames.length > 0, `No local files exist yet for "${entityName}".`);
-    const chosenFiles = await selectMultiple(prompts, "Which files?", fileNames);
+    const chosenFiles = await selectMultiple(
+      prompts,
+      "Which files?",
+      fileNames.map((name) => ({ label: name, value: name }))
+    );
     for (const baseFileName of chosenFiles) {
       const cloned = await cloneSingleFile(
         sourceTenantDir,

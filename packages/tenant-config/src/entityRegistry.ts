@@ -45,6 +45,12 @@ export interface EntityDefinition {
   // Matches both the --entity flag value and the tenant directory name this entity's files live
   // under (e.g. tenants/<tenant>/clients/*.json).
   name: string;
+  // Human-friendly name shown wherever entities are listed (select prompts, etc.) - see
+  // entityLabel() below for the "<displayName> (<name>)" format every such listing uses, and
+  // sortEntitiesByDisplayName() for the alphabetical order they're shown in. Doesn't have to match
+  // `name` in casing/wording - e.g. "Applications" for "clients", matching the Auth0 dashboard's
+  // own terminology rather than the API's object name.
+  displayName: string;
   // Optional: true for a tenant-wide singleton with no id and no list/create/delete, just a
   // get/update pair against one fixed resource (e.g. "settings" - tenant settings). Required
   // unless isSingleton is true - list/create/delete/identifierField below are all meaningless for
@@ -161,6 +167,7 @@ export interface EntityDefinition {
 export const ENTITY_REGISTRY: EntityDefinition[] = [
   {
     name: "clients",
+    displayName: "Applications",
     list: (api) => api.clients.list(),
     get: (api, id) => api.clients.get(id),
     create: (api, body) => api.clients.create(body as CreateClientParams),
@@ -188,6 +195,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "custom-domains",
+    displayName: "Custom Domains",
     // Cast goes through `unknown` first - CustomDomain/CreateCustomDomainRequestContent/
     // UpdateCustomDomainRequestContent have required fields and no catch-all index signature
     // (unlike CreateClientParams), so TS won't allow a direct Record<string, unknown> cast. Same
@@ -222,6 +230,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "action-modules",
+    displayName: "Action Modules",
     list: (api) => api.actionModules.list(),
     get: (api, id) => api.actionModules.get(id),
     // Cast goes through `unknown` first - CreateActionModuleRequestContent/
@@ -247,6 +256,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "actions",
+    displayName: "Actions",
     list: (api) => api.actions.list(),
     get: (api, id) => api.actions.get(id),
     // Same cast-through-unknown reasoning as action-modules above.
@@ -265,6 +275,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "settings",
+    displayName: "Tenant Settings",
     isSingleton: true,
     get: (api) => api.settings.get(),
     update: (api, _id, body) => api.settings.update(body as UpdateSettingsParams),
@@ -280,6 +291,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // the two are allowed to differ, same as "custom-domains" reusing api.customDomains without
     // renaming that module too).
     name: "branding-ulp",
+    displayName: "Universal Login Template",
     isSingleton: true,
     get: (api) => api.universalLoginTemplate.get(),
     update: (api, _id, body) =>
@@ -295,6 +307,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "branding",
+    displayName: "Branding",
     // Groups two independent Management API resources (branding settings, the theme) under one
     // local directory - neither has a meaningful id of its own, so each gets a synthetic one, same
     // pattern as "mfa" just below for Guardian/MFA's own disparate sub-resources. See
@@ -311,6 +324,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "mfa",
+    displayName: "MFA/Guardian",
     list: (api) => listMfaRecords(api),
     get: (api, id) => getMfaRecord(api, id),
     update: (api, id, body) => updateMfaRecord(api, id, body),
@@ -321,6 +335,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "prompts-partials",
+    displayName: "Custom Partials",
     list: (api) => listPromptPartialsRecords(api),
     get: (api, id) => getPromptPartialsRecord(api, id),
     update: (api, id, body) => updatePromptPartialsRecord(api, id, body),
@@ -347,4 +362,20 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
 
 export function findEntityDefinition(name: string): EntityDefinition | undefined {
   return ENTITY_REGISTRY.find((entity) => entity.name === name);
+}
+
+// The one format every entity-selection prompt in this package shows an entity in -
+// "<displayName> (<name>)", e.g. "Applications (clients)" - so the human-friendly name and the
+// machine name (what --entity actually takes) are always shown together, never one without the
+// other.
+export function entityLabel(entity: EntityDefinition): string {
+  return `${entity.displayName} (${entity.name})`;
+}
+
+// Alphabetical by displayName - the order every entity-selection prompt in this package lists
+// entities in, regardless of which order they happen to be registered in above.
+export function sortEntitiesByDisplayName<T extends { displayName: string }>(
+  entities: readonly T[]
+): T[] {
+  return [...entities].sort((a, b) => a.displayName.localeCompare(b.displayName));
 }

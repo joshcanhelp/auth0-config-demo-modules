@@ -20,6 +20,7 @@ function fakePrompts(confirmed: boolean): PromptSession {
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
+  displayName: "Clients",
   list: async () => [],
   get: async () => ({}),
   create: async () => ({}),
@@ -31,6 +32,7 @@ const fakeEntity: EntityDefinition = {
 
 const fakeActionEntity: EntityDefinition = {
   name: "actions",
+  displayName: "Actions",
   list: async () => [],
   get: async () => ({}),
   create: async () => ({}),
@@ -43,6 +45,7 @@ const fakeActionEntity: EntityDefinition = {
 
 const fakeTemplateEntity: EntityDefinition = {
   name: "branding-ulp",
+  displayName: "Branding ULP",
   isSingleton: true,
   get: async () => ({}),
   update: async () => ({}),
@@ -53,6 +56,7 @@ const fakeTemplateEntity: EntityDefinition = {
 
 const fakePartialsEntity: EntityDefinition = {
   name: "prompts-partials",
+  displayName: "Prompts Partials",
   get: async () => ({}),
   update: async () => ({}),
   identifierField: "id",

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Auth0ManagementApiClient } from "./entityRegistry.js";
-import { ENTITY_REGISTRY, findEntityDefinition } from "./entityRegistry.js";
+import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import {
+  ENTITY_REGISTRY,
+  entityLabel,
+  findEntityDefinition,
+  sortEntitiesByDisplayName,
+} from "./entityRegistry.js";
 
 describe("findEntityDefinition", () => {
   it("finds a registered entity by name", () => {
@@ -9,6 +14,48 @@ describe("findEntityDefinition", () => {
 
   it("returns undefined for an unregistered entity name", () => {
     expect(findEntityDefinition("connections")).toBeUndefined();
+  });
+});
+
+describe("entityLabel", () => {
+  it("formats as '<displayName> (<name>)'", () => {
+    expect(
+      entityLabel({ name: "clients", displayName: "Applications" } as EntityDefinition)
+    ).toBe("Applications (clients)");
+  });
+});
+
+describe("sortEntitiesByDisplayName", () => {
+  it("sorts alphabetically by displayName, not by registration order", () => {
+    const entities = [
+      { name: "mfa", displayName: "MFA (Guardian)" },
+      { name: "clients", displayName: "Applications" },
+      { name: "actions", displayName: "Actions" },
+    ];
+
+    expect(sortEntitiesByDisplayName(entities).map((e) => e.name)).toEqual([
+      "actions",
+      "clients",
+      "mfa",
+    ]);
+  });
+
+  it("doesn't mutate the array it's given", () => {
+    const entities = [
+      { name: "b", displayName: "B" },
+      { name: "a", displayName: "A" },
+    ];
+    const original = [...entities];
+
+    sortEntitiesByDisplayName(entities);
+
+    expect(entities).toEqual(original);
+  });
+
+  it("every registered entity has a non-empty displayName", () => {
+    for (const entity of ENTITY_REGISTRY) {
+      expect(entity.displayName.length).toBeGreaterThan(0);
+    }
   });
 });
 

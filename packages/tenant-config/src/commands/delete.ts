@@ -16,7 +16,9 @@ import {
 } from "../deleteEntity.js";
 import {
   ENTITY_REGISTRY,
+  entityLabel,
   findEntityDefinition,
+  sortEntitiesByDisplayName,
   type Auth0ManagementApiClient,
   type EntityDefinition,
 } from "../entityRegistry.js";
@@ -234,8 +236,10 @@ async function promptAndDelete(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.filter((e) => !e.isSingleton && canDeleteEntity(e)).map((e) => ({
-        label: e.name,
+      sortEntitiesByDisplayName(
+        ENTITY_REGISTRY.filter((e) => !e.isSingleton && canDeleteEntity(e))
+      ).map((e) => ({
+        label: entityLabel(e),
         value: e,
       }))
     );
@@ -251,7 +255,10 @@ async function promptAndDelete(
   );
   const entityName = await prompts.select(
     "Which entity type?",
-    localNames.map((name) => ({ label: name, value: name }))
+    sortEntitiesByDisplayName(localNames.map((name) => requireEntity(name))).map((e) => ({
+      label: entityLabel(e),
+      value: e.name,
+    }))
   );
   const entity = requireEntity(entityName);
   const fileNames = await localFileNames(tenantDir, entity);

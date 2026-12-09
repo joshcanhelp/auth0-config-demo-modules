@@ -66,6 +66,13 @@ losing the shared file's other settings. Any command can land its own top-level 
 file; `validate`'s `skipCodes`/`skipInstances` and `push`'s `settings.unwritableFlags` (both below)
 are the only ones that exist today.
 
+Every "Which entity type?" prompt below (`pull`/`push`/`clone`/`delete`/`watch`) shows entities as
+`<displayName> (<name>)` - e.g. `Applications (clients)` - sorted alphabetically by `displayName`,
+never by registration order. `displayName` is defined once per entity in `entityRegistry.ts`
+(`entityLabel`/`sortEntitiesByDisplayName` there are the shared formatting/sorting used
+everywhere); `--entity`/`--file` flags and error messages still use the plain machine name
+(`clients`, not `Applications`) - only interactive listings get the friendlier label.
+
 ## `validate`
 
 Runs local tenant config through the checks in `validate/entity-handlers/` - no Management API

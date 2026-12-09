@@ -10,7 +10,9 @@ import {
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import {
   ENTITY_REGISTRY,
+  entityLabel,
   findEntityDefinition,
+  sortEntitiesByDisplayName,
   type Auth0ManagementApiClient,
   type EntityDefinition,
 } from "../entityRegistry.js";
@@ -112,7 +114,10 @@ async function promptAndPull(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
+      sortEntitiesByDisplayName(ENTITY_REGISTRY).map((e) => ({
+        label: entityLabel(e),
+        value: e,
+      }))
     );
     await pullAndReport(api, tenantDir, entity, prompts);
     return;
@@ -125,7 +130,10 @@ async function promptAndPull(
   );
   const entityName = await prompts.select(
     "Which entity type?",
-    localNames.map((name) => ({ label: name, value: name }))
+    sortEntitiesByDisplayName(localNames.map((name) => requireEntity(name))).map((e) => ({
+      label: entityLabel(e),
+      value: e.name,
+    }))
   );
   const entity = requireEntity(entityName);
   const fileNames = await localFileNames(tenantDir, entity);

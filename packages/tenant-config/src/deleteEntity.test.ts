@@ -18,6 +18,7 @@ const fakeClients: Record<string, unknown>[] = [
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
+  displayName: "Clients",
   list: async () => fakeClients,
   get: async (_api, id) => fakeClients.find((c) => c.client_id === id)!,
   create: async (_api, body) => body,
@@ -29,6 +30,7 @@ const fakeEntity: EntityDefinition = {
 
 const fakeSingletonEntity: EntityDefinition = {
   name: "settings",
+  displayName: "Settings",
   isSingleton: true,
   get: async () => ({}),
   update: async (_api, _id, body) => body,
@@ -39,6 +41,7 @@ const fakeSingletonEntity: EntityDefinition = {
 // content instead.
 const fakeBlankableEntity: EntityDefinition = {
   name: "prompts-partials",
+  displayName: "Prompts Partials",
   list: async () => [],
   get: async () => ({}),
   update: async (_api, _id, body) => body,
@@ -49,6 +52,7 @@ const fakeBlankableEntity: EntityDefinition = {
 // Mirrors mfa - no delete() and no deleteByBlanking either; nothing this can ever do remotely.
 const fakeUndeletableEntity: EntityDefinition = {
   name: "mfa",
+  displayName: "MFA",
   list: async () => [],
   get: async () => ({}),
   update: async (_api, _id, body) => body,

@@ -11,7 +11,9 @@ import {
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import {
   ENTITY_REGISTRY,
+  entityLabel,
   findEntityDefinition,
+  sortEntitiesByDisplayName,
   type Auth0ManagementApiClient,
   type EntityDefinition,
 } from "../entityRegistry.js";
@@ -262,7 +264,10 @@ async function runImport(
       ? ENTITY_REGISTRY[0].name
       : await prompts.select(
           "Which entity type do you want to import new files for?",
-          ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e.name }))
+          sortEntitiesByDisplayName(ENTITY_REGISTRY).map((e) => ({
+            label: entityLabel(e),
+            value: e.name,
+          }))
         ));
 
   await importForEntity(
@@ -311,7 +316,10 @@ async function promptAndPush(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
+      sortEntitiesByDisplayName(ENTITY_REGISTRY).map((e) => ({
+        label: entityLabel(e),
+        value: e,
+      }))
     );
     await pushAndReport(api, tenantDir, entity, prompts, skipConfirm);
     return;
@@ -326,7 +334,10 @@ async function promptAndPush(
   );
   const entityName = await prompts.select(
     "Which entity type?",
-    localNames.map((name) => ({ label: name, value: name }))
+    sortEntitiesByDisplayName(localNames.map((name) => requireEntity(name))).map((e) => ({
+      label: entityLabel(e),
+      value: e.name,
+    }))
   );
   const entity = requireEntity(entityName);
   const allFileNames = await localFileNames(tenantDir, entity);

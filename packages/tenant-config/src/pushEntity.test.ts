@@ -14,6 +14,7 @@ import {
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
+  displayName: "Clients",
   list: async () => [],
   get: async () => ({}),
   create: async (_api, body) => ({
@@ -710,6 +711,7 @@ describe("singleton entities", () => {
 
   const fakeSingletonEntity: EntityDefinition = {
     name: "settings",
+    displayName: "Settings",
     isSingleton: true,
     get: async () => ({}),
     update: async (_api, _id, body) => ({ ...body, updated: true }),

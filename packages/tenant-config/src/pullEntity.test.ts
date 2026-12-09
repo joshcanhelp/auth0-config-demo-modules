@@ -13,6 +13,7 @@ const fakeClients: Record<string, unknown>[] = [
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
+  displayName: "Clients",
   list: async () => fakeClients,
   get: async (_api, id) => fakeClients.find((c) => c.client_id === id)!,
   create: async (_api, body) => body,
@@ -26,6 +27,7 @@ const fakeApi = {} as Auth0ManagementApiClient;
 
 const fakeSingletonEntity: EntityDefinition = {
   name: "settings",
+  displayName: "Settings",
   isSingleton: true,
   get: async () => ({ friendly_name: "Apivant" }),
   update: async (_api, _id, body) => body,
@@ -34,6 +36,7 @@ const fakeSingletonEntity: EntityDefinition = {
 
 const fakeOptionalSingletonEntity: EntityDefinition = {
   name: "branding-ulp",
+  displayName: "Branding ULP",
   isSingleton: true,
   get: async () => {
     throw new ManagementApiError(404, "/branding/templates/universal-login", "Not Found");

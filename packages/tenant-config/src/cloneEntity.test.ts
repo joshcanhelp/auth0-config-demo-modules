@@ -7,6 +7,7 @@ import { cloneEntity, cloneSingleFile, cloneSourceFileNames } from "./cloneEntit
 
 const fakeEntity: EntityDefinition = {
   name: "clients",
+  displayName: "Clients",
   list: async () => [],
   get: async () => ({}),
   create: async () => ({}),
@@ -28,6 +29,7 @@ const fakeClientEntityWithUrlFields: EntityDefinition = {
 
 const fakeActionEntity: EntityDefinition = {
   name: "actions",
+  displayName: "Actions",
   list: async () => [],
   get: async () => ({}),
   create: async () => ({}),
@@ -40,6 +42,7 @@ const fakeActionEntity: EntityDefinition = {
 
 const fakeSingletonEntity: EntityDefinition = {
   name: "settings",
+  displayName: "Settings",
   isSingleton: true,
   get: async () => ({}),
   update: async (_api, _id, body) => body,
@@ -51,6 +54,7 @@ const fakeSingletonEntity: EntityDefinition = {
 // structural value (which sub-resource, which prompt), not a server-assigned, tenant-specific one.
 const fakeNoCreateEntity: EntityDefinition = {
   name: "mfa",
+  displayName: "MFA",
   list: async () => [],
   get: async () => ({}),
   update: async (_api, _id, body) => body,

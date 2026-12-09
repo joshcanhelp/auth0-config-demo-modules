@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import type { PromptSession } from "auth0-config-demo-modules/packages/core/src/index.js";
 import {
   ENTITY_REGISTRY,
+  entityLabel,
   findEntityDefinition,
+  sortEntitiesByDisplayName,
   type EntityDefinition,
 } from "./entityRegistry.js";
 import { localEntityNames, localFileNames } from "./localEntityFiles.js";
@@ -83,7 +85,10 @@ async function promptForTargets(
   if (mode === "entity") {
     const entity = await prompts.select(
       "Which entity type?",
-      ENTITY_REGISTRY.map((e) => ({ label: e.name, value: e }))
+      sortEntitiesByDisplayName(ENTITY_REGISTRY).map((e) => ({
+        label: entityLabel(e),
+        value: e,
+      }))
     );
     return [{ entity }];
   }
@@ -96,7 +101,10 @@ async function promptForTargets(
   );
   const entityName = await prompts.select(
     "Which entity type?",
-    localNames.map((name) => ({ label: name, value: name }))
+    sortEntitiesByDisplayName(localNames.map((name) => requireEntity(name))).map((e) => ({
+      label: entityLabel(e),
+      value: e.name,
+    }))
   );
   const entity = requireEntity(entityName);
   const fileNames = await localFileNames(tenantDir, entity);
