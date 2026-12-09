@@ -44,11 +44,14 @@ export interface ManagementApiClientOptions {
 
 // Carries the HTTP status so a caller can react to a specific one (a 404 meaning "this local
 // record no longer exists on the tenant," say) without parsing it back out of a message string.
+// `data` is the full parsed error body (e.g. `errorCode`, validation `fields`) - kept alongside
+// `message` rather than folded into it, so a CLI-level error printer can show the two separately.
 export class ManagementApiError extends Error {
   constructor(
     public readonly status: number,
     path: string,
-    apiMessage: string
+    apiMessage: string,
+    public readonly data?: Record<string, unknown>
   ) {
     super(`Failed to ${path}: (${status}) ${apiMessage}`);
     this.name = "ManagementApiError";
@@ -71,7 +74,12 @@ async function parseResponse<T>(response: Response, path: string): Promise<T> {
 
   const result = (await response.json()) as T & { message?: string };
   if (!response.ok) {
-    throw new ManagementApiError(response.status, path, result.message ?? "");
+    throw new ManagementApiError(
+      response.status,
+      path,
+      result.message ?? "",
+      result as unknown as Record<string, unknown>
+    );
   }
   return result;
 }

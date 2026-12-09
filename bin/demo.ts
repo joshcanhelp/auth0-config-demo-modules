@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { printCliError } from "auth0-config-demo-modules/packages/core/src/index.js";
 import { registerBulkImportCommand } from "auth0-config-demo-modules/packages/bulk-import/src/index.js";
 import { registerInitCommand } from "auth0-config-demo-modules/packages/init/src/index.js";
 import {
@@ -57,4 +58,12 @@ registerFixCommand(program);
 registerDeleteCommand(program);
 registerBulkImportCommand(program);
 
-program.parse();
+// parseAsync (not parse) so an async command's own rejection is actually awaited here, rather
+// than escaping as an unhandled rejection Node prints as a raw stack trace - this is the one
+// place that printCliError ever needs to be called from.
+try {
+  await program.parseAsync();
+} catch (err) {
+  printCliError(err);
+  process.exitCode = 1;
+}

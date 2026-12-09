@@ -1,4 +1,5 @@
 import chalk from "chalk";
+import { ManagementApiError } from "./management-api/api-client.js";
 
 export function printBanner(): void {
   console.log();
@@ -27,6 +28,30 @@ export function printStepInfo(message: string): void {
 
 export function printWarning(message: string): void {
   console.error(chalk.yellow(message));
+}
+
+// The one place an error that escaped all the way to the CLI boundary gets formatted for a human
+// instead of printing as a raw stack trace - see bin/demo.ts's top-level catch. A
+// ManagementApiError's own message already carries the path/status/API message together; this
+// just adds whatever else the API sent back (errorCode, validation fields, etc.) below it.
+export function printCliError(err: unknown): void {
+  if (err instanceof ManagementApiError) {
+    console.error(chalk.red(`✗ ${err.message}`));
+    const extraData = Object.fromEntries(
+      Object.entries(err.data ?? {}).filter(([key]) => key !== "message")
+    );
+    if (Object.keys(extraData).length > 0) {
+      console.error(chalk.dim(JSON.stringify(extraData, null, 2)));
+    }
+    return;
+  }
+
+  if (err instanceof Error) {
+    console.error(chalk.red(`✗ ${err.message}`));
+    return;
+  }
+
+  console.error(chalk.red(`✗ ${String(err)}`));
 }
 
 // For "go do this in another tab before continuing" instructions - not a completed step, so it

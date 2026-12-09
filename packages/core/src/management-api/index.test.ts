@@ -56,6 +56,37 @@ describe("createManagementApiClient", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it("throws a ManagementApiError carrying status, message, and the rest of the error body", async () => {
+    mockFetch.mockResolvedValue(
+      makeResponse(
+        {
+          statusCode: 404,
+          error: "Not Found",
+          message: "The client does not exist",
+          errorCode: "inexistent_client",
+        },
+        404
+      )
+    );
+
+    const api = createManagementApiClient({
+      domain: "my-tenant.us.auth0.com",
+      token: "fake-token",
+    });
+
+    const error = await api.clients.delete("abc123").catch((err: unknown) => err);
+
+    expect(error).toBeInstanceOf(ManagementApiError);
+    expect((error as ManagementApiError).status).toBe(404);
+    expect((error as ManagementApiError).message).toContain("The client does not exist");
+    expect((error as ManagementApiError).data).toEqual({
+      statusCode: 404,
+      error: "Not Found",
+      message: "The client does not exist",
+      errorCode: "inexistent_client",
+    });
+  });
+
   // Confirms request() actually retries a 429 end-to-end (real fetch + real response parsing),
   // not just that retryOn429's own unit tests pass in isolation - see retry.test.ts for the
   // backoff curve/retry-count logic itself.
