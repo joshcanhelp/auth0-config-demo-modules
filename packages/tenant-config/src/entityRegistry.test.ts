@@ -12,6 +12,39 @@ describe("findEntityDefinition", () => {
   });
 });
 
+describe("custom-domains.publishAfterWrite", () => {
+  const entity = findEntityDefinition("custom-domains")!;
+
+  it("sets the record's domain as the tenant default when is_default is true", async () => {
+    const setDefault = vi.fn().mockResolvedValue({ domain: "login.example.com" });
+    const api = { customDomains: { setDefault } } as unknown as Auth0ManagementApiClient;
+
+    const result = await entity.publishAfterWrite!(api, "cd_abc123", {
+      domain: "login.example.com",
+      is_default: true,
+    });
+
+    expect(setDefault).toHaveBeenCalledWith({ domain: "login.example.com" });
+    expect(result).toEqual({ domain: "login.example.com" });
+  });
+
+  it("does nothing when is_default is false or missing", async () => {
+    const setDefault = vi.fn();
+    const api = { customDomains: { setDefault } } as unknown as Auth0ManagementApiClient;
+
+    expect(
+      await entity.publishAfterWrite!(api, "cd_abc123", {
+        domain: "login.example.com",
+        is_default: false,
+      })
+    ).toBeUndefined();
+    expect(
+      await entity.publishAfterWrite!(api, "cd_abc123", { domain: "login.example.com" })
+    ).toBeUndefined();
+    expect(setDefault).not.toHaveBeenCalled();
+  });
+});
+
 describe("action-modules.publishAfterWrite", () => {
   const entity = findEntityDefinition("action-modules")!;
 

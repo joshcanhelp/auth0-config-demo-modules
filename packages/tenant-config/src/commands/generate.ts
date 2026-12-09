@@ -7,6 +7,7 @@ import { PromptSession } from "auth0-config-demo-modules/packages/core/src/index
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
 import { handleAction } from "../generate/entity-handlers/actions.js";
 import { handleClient } from "../generate/entity-handlers/clients.js";
+import { handleCustomDomain } from "../generate/entity-handlers/customDomains.js";
 import { handleGrant } from "../generate/entity-handlers/grants.js";
 import { handleLogStream } from "../generate/entity-handlers/logStreams.js";
 import { handlePromptPartial } from "../generate/entity-handlers/promptPartials.js";
@@ -25,7 +26,7 @@ interface GenerateOptions {
 // Every entity type with built-in defaults that work with no templates directory at all - each
 // builds its own list of what to offer rather than one read purely from a template directory (see
 // generate/entity-handlers/promptPartials.ts and universalLoginTemplate.ts).
-const BUILT_IN_TYPES = ["Partial", "ULP Template"];
+const BUILT_IN_TYPES = ["Partial", "ULP Template", "Custom Domain (Auth0-managed)"];
 
 // Templates live in a separate, privately-cloned repo - this assumes it's checked out as a
 // sibling of this project's own directory. --dir overrides that for a different checkout location.
@@ -93,6 +94,11 @@ async function runGenerate(
       ulpTemplateNames,
       prompts
     );
+    return;
+  }
+
+  if (type === "Custom Domain (Auth0-managed)") {
+    await handleCustomDomain(tenantDir, prompts);
     return;
   }
 

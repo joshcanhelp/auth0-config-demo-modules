@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Command } from "commander";
 import {
@@ -88,6 +89,34 @@ async function reportActionTriggerBindings(
   }
 }
 
+// Surfaces the DNS record a newly created custom domain needs before it can verify - a no-op for
+// every other entity. create()'s own response already carries this (CustomDomain's own
+// `verification.methods`), it's just otherwise silent in a local file nobody's prompted to go
+// open - this reads back the file --import just wrote rather than threading the raw response
+// through, since importAllNewFiles only ever returns file paths for what it created. Only import
+// (create) ever needs this - an existing, already-verified domain's regular push/update isn't
+// reported here.
+function reportCustomDomainVerification(
+  entity: EntityDefinition,
+  filePath: string
+): void {
+  if (entity.name !== "custom-domains") return;
+
+  const record = JSON.parse(readFileSync(filePath, "utf-8")) as {
+    domain?: string;
+    verification?: { methods?: { name?: string; record?: string }[] };
+  };
+  const methods = record.verification?.methods ?? [];
+  if (methods.length === 0) return;
+
+  printStepInfo(`Add this DNS record to verify "${record.domain}":`);
+  for (const method of methods) {
+    printStepInfo(
+      `  ${(method.name ?? "cname").toUpperCase()}  ${record.domain}  ->  ${method.record}`
+    );
+  }
+}
+
 async function pushAndReport(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -171,6 +200,7 @@ async function importForEntity(
     printStepDone(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
+    created.forEach((filePath) => reportCustomDomainVerification(entity, filePath));
     await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
     await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
     return;
@@ -196,6 +226,7 @@ async function importForEntity(
     printStepDone(
       `Imported ${created.length} new ${entity.name} file${created.length === 1 ? "" : "s"}`
     );
+    created.forEach((filePath) => reportCustomDomainVerification(entity, filePath));
     await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
     await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
     return;
@@ -203,6 +234,7 @@ async function importForEntity(
 
   const { filePath, published } = await importSingleFile(api, tenantDir, entity, choice);
   printStepDone(`Imported ${filePath}`);
+  reportCustomDomainVerification(entity, filePath);
   if (published) {
     await reportModulePublishes(
       api,

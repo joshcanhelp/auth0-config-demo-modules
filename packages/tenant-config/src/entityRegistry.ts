@@ -8,6 +8,10 @@ import type {
   UpdateClientParams,
 } from "auth0-config-demo-modules/packages/core/src/management-api/clients/index.js";
 import type {
+  CreateCustomDomainParams,
+  UpdateCustomDomainParams,
+} from "auth0-config-demo-modules/packages/core/src/management-api/custom-domains/index.js";
+import type {
   CreateActionModuleParams,
   UpdateActionModuleParams,
 } from "auth0-config-demo-modules/packages/core/src/management-api/actions-modules/index.js";
@@ -176,6 +180,40 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       "web_origins",
     ],
     fileName: (record) => String(record.name),
+  },
+  {
+    name: "custom-domains",
+    // Cast goes through `unknown` first - CustomDomain/CreateCustomDomainRequestContent/
+    // UpdateCustomDomainRequestContent have required fields and no catch-all index signature
+    // (unlike CreateClientParams), so TS won't allow a direct Record<string, unknown> cast. Same
+    // reasoning as action-modules/actions above.
+    list: (api) =>
+      api.customDomains.list() as unknown as Promise<Record<string, unknown>[]>,
+    get: (api, id) =>
+      api.customDomains.get(id) as unknown as Promise<Record<string, unknown>>,
+    create: (api, body) =>
+      api.customDomains.create(
+        body as unknown as CreateCustomDomainParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    update: (api, id, body) =>
+      api.customDomains.update(
+        id,
+        body as unknown as UpdateCustomDomainParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    delete: (api, id) => api.customDomains.delete(id),
+    // Mirrors auth0-deploy-cli's own processChanges step for this entity: a local record marking
+    // itself `is_default: true` makes it the tenant's default custom domain, via the separate
+    // /custom-domains/default endpoint - setDefault, not create/update, is what the API actually
+    // uses to represent that. Fires on every push/import where the flag is set, regardless of
+    // whether this push changed anything else about the record.
+    publishAfterWrite: async (api, id, record) => {
+      if (record.is_default !== true) return undefined;
+      return (await api.customDomains.setDefault({
+        domain: String(record.domain),
+      })) as unknown as Record<string, unknown>;
+    },
+    identifierField: "custom_domain_id",
+    fileName: (record) => String(record.domain),
   },
   {
     name: "action-modules",

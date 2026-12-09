@@ -1,0 +1,273 @@
+Previous plans for adding entities that might have good information for this:
+
+- /Users/joshcanhelp/Code/auth0-config-demo-modules/agents/plans/010 Generate command support for prompts-partials.md
+- /Users/joshcanhelp/Code/auth0-config-demo-modules/agents/plans/009 Add universal login template and partials.md
+- /Users/joshcanhelp/Code/auth0-config-demo-modules/agents/plans/008 Add tenant settings entity.md
+- /Users/joshcanhelp/Code/auth0-config-demo-modules/agents/plans/006 Add all API entities.md
+
+We're going to be adding functionality for:
+
+- Custom domains: `tools/openapi/reference/customDomains.md`
+- Branding themes: `tools/openapi/reference/branding.md` -> themes
+- Custom text: `tools/openapi/reference/prompts.md` -> custom text
+
+Potentially relevant deployment logic may be in the following Deploy CLI files:
+
+- `/Users/joshcanhelp/Code/auth0-deploy-cli/src/context/directory/handlers/customDomains.ts`
+- `/Users/joshcanhelp/Code/auth0-deploy-cli/src/context/directory/handlers/prompts.ts`
+- `/Users/joshcanhelp/Code/auth0-deploy-cli/src/context/directory/handlers/themes.ts`
+
+Please ask if there are any non-standard deployment patterns in the deploy CLI before moving forward.
+
+As a part of this, errors from the Management API call should be caught and shown to the user, including the message, status, and any data. Currently those are shown as call stacks, which isn't all the helpful.
+
+---
+
+**Agent notes (review pass, 2026-12-08, before any code written)**
+
+Audience: an agent resuming this with no prior conversation history. This isn't documentation of
+what exists yet (nothing in this plan is built) - it's what the review found and the open decisions
+it surfaced. Re-read the actual code/SDK types before trusting anything below.
+
+## OpenAPI endpoints confirmed (SDK types, not deploy-cli assumptions)
+
+- **customDomains** - full collection: `list`/`get`/`create`/`update`/`delete`, plus three
+  lifecycle-only actions with no record-shaped body: `getDefault`/`setDefault` (tenant-level "which
+  one"), `test`, `verify`. Scopes: `read:custom_domains`/`create:custom_domains`/
+  `update:custom_domains`/`delete:custom_domains`.
+- **branding themes** - `get`/`getDefault`/`create`/`update`/`delete`. **No `list`.** Scopes all
+  `update:branding`/`read:branding`/`delete:branding` (branding's own general scopes, not
+  domain-specific ones).
+- **prompts custom text** - `prompts.customText.get(prompt, language)` /
+  `.set(prompt, language, body)` only - no create/delete, matches `prompts-partials`'s existing
+  shape exactly. Scopes `read:prompts`/`update:prompts`.
+
+## `prompts.customText`'s prompt/language enums - confirmed against the installed SDK, not deploy-cli
+
+- `prompt` is `Management.PromptGroupNameEnum` - **much larger** than `prompts-partials`'s own
+  `PartialGroupsEnum` (10 entries). Confirm the real SDK enum value list before hardcoding anything
+  (deploy-cli's own hardcoded `promptTypes` array in `auth0-deploy-cli/src/tools/auth0/handlers/
+prompts.ts` lists 36, e.g. `mfa-push`, `consent`, `common`, `brute-force-protection` - these aren't
+  partial-eligible, custom text covers screens partials never will).
+- `language` is `Management.PromptLanguageEnum`. **Not a fixed/enumerable set from this endpoint
+  itself** - deploy-cli's own `getCustomTextSettings()` (`auth0-deploy-cli/src/tools/auth0/handlers/
+prompts.ts:372-376`) sources the language list from **tenant settings' `enabled_locales`**
+  (`this.client.tenants.settings.get()`), not a hardcoded list. This project already has that data
+  for free via `api.settings.get()` (see project 008's `settings/` entity) - no new API call needed,
+  just a dependency from this entity's `list()` on the settings entity's `get()`.
+- Net shape: custom text is a **2D key** (prompt x language), and unlike `prompts-partials`'s fixed
+  10-prompt set, the full enumeration needs two independent lookups (prompt enum x tenant's own
+  enabled_locales) - `list()` would need to fan out `promptCount x localeCount` parallel `get()`
+  calls, mirroring `mfaEntity.ts`/`promptPartialsEntity.ts`'s own "synthesize list from parallel
+  gets" pattern, just two-dimensional instead of one.
+- No create/delete, matches `prompts-partials`'s own "get/set only" shape - likely wants the same
+  `deleteByBlanking` (set `{}`) treatment project 009 built for partials, not a new mechanism.
+
+## Branding themes - the real design question, same shape as project 008's singleton call
+
+Checked `auth0-deploy-cli/src/tools/auth0/handlers/themes.ts` (the actual API handler, not just the
+directory handler named in this plan) since the write-path logic lives there, not in
+`context/directory/handlers/themes.ts` (which is pure file I/O, no stripping/transform - themes.ts,
+customDomains.ts under `context/directory/handlers/` have nothing worth porting beyond the directory
+convention itself).
+
+- Confirmed via comment in deploy-cli's own code: **"Themes are singletons - at most one per
+  tenant."** Despite `create`/`update`/`delete` all existing as separate endpoints, there is only
+  ever one theme record, discoverable only via `getDefault()` (no `list()`).
+- Deploy-cli's own `getThemes()`: calls `getDefault()`; a **404 means "no theme configured yet"**
+  (returns `[]`, i.e. "exists to create"); a **400 means "Universal Login customization isn't
+  enabled on this tenant at all"** (returns `null`, skip entirely - different from 404, needs its
+  own branch, not lumped in as "not found").
+- Deploy-cli's own `updateThemes()`: `create()` when `getThemes()` came back empty, `update(themeId,
+...)` when it came back with the one existing record - a decision made at write time, not something
+  EntityDefinition already models. Every other singleton built so far (`settings`,
+  `universal-login-template`) only ever calls `update()` - this is the first one needing a
+  create-or-update branch baked into a single logical "there's exactly one" entity.
+- **This needs a decision before coding, same as tenant settings in project 008.** Options, roughly:
+  (a) extend `isSingleton` so its `update()` closure itself does the getDefault-then-create-or-update
+  branching internally (closest to deploy-cli's own shape, no registry/pushEntity changes needed -
+  the branching is invisible outside the one closure); (b) add a new `EntityDefinition` flag for
+  "singleton needing create-or-update," handled generically in `pushEntity.ts` (more visible/testable
+  at the registry level, but a new mechanism for something that may never recur - no other entity
+  reviewed in projects 006-010 has this shape). Leaning toward (a) as the smaller change, but this is
+  your call to confirm, not mine to assume.
+- 400-vs-404 branch (customization-not-enabled vs. nothing-configured-yet) needs the same kind of
+  care project 009 gave `universal-login-template`'s own 404 handling - worth getting right in
+  `get()`/`list()` from the start rather than as a follow-up bug.
+
+## Custom domains - mostly a standard collection, with two things needing a decision
+
+- `list`/`get`/`create`/`update`/`delete` map onto `EntityDefinition` exactly like `clients`/
+  `actions` already do - no new mechanism needed for the core CRUD.
+- **`is_default`/`setDefault` - a cross-record side effect, same shape as existing hooks.**
+  Deploy-cli's `processChanges` calls `client.customDomains.setDefault({ domain })` once, after all
+  records are written, for whichever record has `is_default: true` locally (and validates at most one
+  local record claims it). This fits the existing `publishAfterWrite` hook pattern
+  (`EntityDefinition.publishAfterWrite`, built in project 006 for action-modules' publish-after-push
+  and actions' deploy-after-push) almost exactly - `is_default === true` -> call `setDefault`. Should
+  be able to reuse that mechanism directly rather than inventing a new one.
+- **`verify`/`test` - genuinely new, no existing precedent.** Neither is a record mutation; `verify`
+  kicks off/advances DNS-based ownership verification (relevant right after `create`, since a new
+  custom domain sits `pending_verification` until this - or an upstream auto-check - succeeds);
+  `test` is an ad hoc diagnostic call. Deploy-cli's own handler **does not call either of these at
+  all** - it only creates/updates/deletes/sets-default, leaving verification as something done
+  outside the deploy-cli flow entirely. Options: (1) leave both out of scope for this pass, matching
+  deploy-cli's own choice, revisit if you actually need them; (2) wire `verify` into
+  `publishAfterWrite` too (auto-verify every create, best-effort); (3) a separate one-off command
+  outside the regular pull/push/clone/watch/delete set. No precedent in this repo to lean on either
+  way - needs your call.
+
+## Error handling - confirmed as a real, separate gap (not specific to these three entities)
+
+- `packages/core/src/management-api/api-client.ts`'s `ManagementApiError` (the only error type
+  thrown by any Management API call in this project) currently carries only `status` and a `message`
+  string pulled out of the parsed response body's own `message` field
+  (`parseResponse`, api-client.ts:67-77) - **the rest of the parsed error body (`errorCode`,
+  `data`/any other API-specific detail fields) is discarded**, not just unused - `parseResponse`
+  never keeps a reference to the full parsed object once it extracts `.message`.
+- **No command's `.action()` handler, and `bin/demo.ts` itself, wraps execution in any try/catch.**
+  Every `registerXCommand` reviewed (`pull.ts`/`push.ts`/`watch.ts` are the three with
+  `ManagementApiError`-aware catches already, and those are narrow - specific 404 branches mid-flow,
+  not a top-level catch-all) lets anything else propagate. An uncaught `ManagementApiError` today hits
+  Node's default unhandled-rejection handler, which is exactly the "shown as call stacks" problem
+  named in the original request - there's no single place this is formatted today, so this is a
+  cross-cutting fix, not something that falls out of adding the three entities.
+- Two separable pieces: (1) capture the full parsed error body on `ManagementApiError` (a `data`
+  field alongside the existing `status`/`message`), not just the one `message` string; (2) a single
+  shared place that catches an escaping error at the CLI boundary and prints
+  status/message/data cleanly instead of a stack trace - most likely one wrapper function each
+  `registerXCommand`'s `.action()` passes through, or a single `process.on("unhandledRejection", ...)`
+  in `bin/demo.ts` - needs your call on which, and whether this should land as its own small first
+  step before the three entities or get folded in alongside whichever entity is built first.
+
+## Decisions confirmed with the user (2026-12-08), before any code written
+
+1. **Branding themes' create-or-update branching lives inside the singleton's own `update()`** -
+   option (a) above. `update()` calls `getDefault()` first, then `create()` or `update(themeId, ...)`
+   accordingly, matching deploy-cli's own `getThemes()`/`updateThemes()` shape. No new
+   `EntityDefinition` mechanism, no `pushEntity.ts`/registry changes beyond the ordinary singleton
+   wiring `settings`/`universal-login-template` already established.
+2. **Custom domains' `verify`/`test`: out of scope for this pass**, matching deploy-cli's own choice
+   exactly. Only `list`/`get`/`create`/`update`/`delete` plus `is_default` -> `setDefault` (via
+   `publishAfterWrite`) get built. Revisit later if actually needed.
+3. **Error handling fix comes first, as its own small step**, before any of the three entities are
+   built - keeps the two concerns cleanly separated. Plan: capture the full parsed API error body on
+   `ManagementApiError` (new `data` field alongside `status`/`message`), then add a single shared
+   catch point at the CLI boundary that prints status/message/data instead of a stack trace.
+
+## Error handling fix - built 2026-12-08
+
+- `ManagementApiError` (`packages/core/src/management-api/api-client.ts`) gained a fourth
+  constructor arg, `data?: Record<string, unknown>` - `parseResponse` now passes the whole parsed
+  error body, not just the `message` field it already pulled out. `message`/`status` are unchanged
+  (still on the error itself, `message` still the same `"Failed to {path}: ({status}) {apiMessage}"`
+  string every existing 404-aware catch already matches against).
+- New `printCliError(err: unknown)` in `packages/core/src/ui.ts` (same module as `printWarning`/
+  `printStepDone`) - a `ManagementApiError` prints its own `message` (already has path+status+API
+  message together) then, if `data` has anything beyond the `message` key already shown, prints that
+  as formatted JSON below it. A plain `Error` prints just its message; anything else gets
+  string-coerced. Exported from `packages/core/src/index.ts` via the existing `export * from
+"./ui.js"`.
+- `bin/demo.ts` switched `program.parse()` -> `await program.parseAsync()` (top-level await - this
+  repo is `"type": "module"` throughout, so that's fine) wrapped in one try/catch that calls
+  `printCliError` and sets `process.exitCode = 1`. This was the actual root cause of "shown as call
+  stacks" - commander's own docs are explicit that `parse()` doesn't await async `.action()`
+  handlers, so a rejected promise from inside one became an unhandled rejection (Node's default
+  stack-trace printer) before this fix, regardless of what `ManagementApiError` itself carried.
+  Confirmed via `node_modules/commander/lib/command.js` - `_parseCommand` is async and does
+  `await this._actionHandler(...)`, so `parseAsync` genuinely propagates an action's rejection back
+  to this one catch.
+- Tests: a new case in `packages/core/src/management-api/index.test.ts` (status/message/data all
+  captured on a 404), and a new `packages/core/src/ui.test.ts` covering `printCliError`'s four
+  branches (`ManagementApiError` with extra data, with none, a plain `Error`, a non-`Error` value).
+- Build/test/lint/format all green. No README change - this is error-output formatting, not a new
+  command or flag.
+
+## Custom domains - built 2026-12-08
+
+- `packages/core/src/management-api/custom-domains/` - one file per endpoint
+  (`list-`/`get-`/`create-`/`update-`/`delete-custom-domain.ts` plus `set-default-custom-domain.ts`
+  for `PATCH /custom-domains/default`), rolled up by `index.ts`'s `createCustomDomainsNamespace`,
+  same shape as `clients/`. No `exportFields.ts` - unlike `clients`/`actions`, nothing in
+  `CustomDomain`'s GET/LIST response is a live secret or something the API would reject echoed
+  straight back; every field is either real config or read-only reference data, kept the same way
+  `clients` keeps `created_at`/`updated_at` for reference. See the module's own `README.md` for the
+  full reasoning, including why `test`/`verify`/`getDefault` aren't built at all (per the "leave
+  out of scope" decision above).
+- **Strip lists verified against the real SDK types, not carried over from deploy-cli.** Diffed
+  `CustomDomain` (the GET/LIST shape) against `CreateCustomDomainRequestContent`/
+  `UpdateCustomDomainRequestContent` directly (`node_modules/auth0/dist/cjs/management/api/
+requests/requests.d.ts`) - update in particular only accepts
+  `tls_policy`/`custom_client_ip_header`/`domain_metadata`/`relying_party_identifier`, more
+  restrictive than it first looked. Confirmed the current API's `CustomDomain` type has no
+  `created_at`/`updated_at` at all (deploy-cli's own `stripUpdateFields` names both - stale, not
+  ported) and no live secret anywhere in the response (`certificate`'s fields are just
+  `status`/`error_msg`/`certificate_authority`/`renews_before` - no `cname_api_key`; that only ever
+  appears in `verify()`'s own response, which isn't built).
+- **Cast-through-`unknown` needed, same as action-modules/actions.** `CustomDomain`/
+  `CreateCustomDomainRequestContent`/`UpdateCustomDomainRequestContent` are plain interfaces with
+  no catch-all index signature (unlike `Management.Client`, which ends in `[key: string]: any;`) -
+  a direct `as Record<string, unknown>` fails to compile ("Index signature for type 'string' is
+  missing"). Every call site in `create-custom-domain.ts`/`update-custom-domain.ts`/
+  `entityRegistry.ts`'s new entry casts through `unknown` first, matching the existing
+  action-modules/actions precedent and comment in `entityRegistry.ts`.
+- `entityRegistry.ts`: `identifierField: "custom_domain_id"`, `fileName: (record) =>
+String(record.domain)` (matches deploy-cli's own `objString`). `publishAfterWrite` calls
+  `api.customDomains.setDefault({ domain })` whenever the pushed record's own `is_default` is
+  `true` - reuses the existing hook mechanism directly, no new `EntityDefinition` field needed.
+  **Not built**: a "no more than one local record marks `is_default: true`" validate check (what
+  deploy-cli's own `validate()` did) - `generate`/`validate` support is deferred for this entity the
+  same way it was for `universal-login-template`/`prompts-partials` in project 009; revisit
+  together if wanted.
+- Tests: `create-custom-domain.test.ts`/`update-custom-domain.test.ts` (strip lists, both
+  directions), `custom-domains/index.test.ts` (scopes, `setDefault`'s request shape), and a new
+  `describe("custom-domains.publishAfterWrite", ...)` block in
+  `packages/tenant-config/src/entityRegistry.test.ts` mirroring the existing action-modules/actions
+  ones.
+- `packages/tenant-config/README.md` updated: `custom-domains` added to `pull --all`'s entity list,
+  plus a short paragraph (matching `mfa`/`prompts-partials`'s own) on the `is_default` ->
+  `setDefault` behavior and why `verify`/`test` are out of scope.
+- Build/test/lint/format all green (995 tests passing).
+
+## Custom domains `generate` + post-import CNAME reporting - built 2026-12-08
+
+User follow-up request on the same entity: a built-in `generate` flow for an Auth0-managed custom
+domain, and surfacing the DNS record the tenant's response says to add once one's actually created.
+
+- `generate/entity-handlers/customDomains.ts` (`handleCustomDomain`) - a third `BUILT_IN_TYPES`
+  entry in `commands/generate.ts` (`"Custom Domain (Auth0-managed)"`, alongside `Partial`/`ULP
+Template`), needing no templates directory at all, same as those two. Prompts only for the
+  domain name (`prompts.text`) and writes `{ domain, type: "auth0_managed_certs" }` via
+  `writeEntityRecord` - confirmed against `CreateCustomDomainRequestContent` that `domain`/`type`
+  are the only two required fields (the "basic structure" the user asked for; everything else -
+  `tls_policy`/`custom_client_ip_header`/`domain_metadata`/`relying_party_identifier` - is optional
+  and left for a hand-edit). Only the `auth0_managed_certs` provisioning type is offered - a
+  self-managed cert needs its own uploaded certificate/key out of band, out of scope for a
+  generated starting point. Prompts to overwrite if a file for that domain already exists locally,
+  same pattern as `universalLoginTemplate.ts`'s own overwrite confirmation.
+- `commands/push.ts`'s new `reportCustomDomainVerification(entity, filePath)` - gated on
+  `entity.name === "custom-domains"` (same no-op-for-everything-else shape as
+  `reportModulePublishes`/`reportActionTriggerBindings` already in this file), called right after
+  every `--import` create path (`importForEntity`'s `importAll` branch, its `"__all__"` choice, and
+  its single-file branch). Reads back the file `--import` just wrote (rather than threading
+  `create()`'s raw response through - `importAllNewFiles` only ever returns file paths for what it
+  created) and prints each entry in the response's own `verification.methods` - this is "the object
+  coming back" the user asked about: Auth0 returns the DNS record to add
+  (CNAME for `auth0_managed_certs`) as part of the same create response, so there's no need to go
+  open the local file to find it. Deliberately only fires on import/create, not a later push/update
+  of an already-verified domain.
+- Tests: `generate/entity-handlers/customDomains.test.ts` (basic record shape, empty-domain
+  rejection, overwrite prompt both ways). `reportCustomDomainVerification` itself has no dedicated
+  test - `push.ts` has no test file at all today (its existing `reportModulePublishes`/
+  `reportActionTriggerBindings` aren't unit-tested either; the real logic they call out to is
+  tested in `reconcileModuleVersion.test.ts`/`reconcileTriggerBindings.test.ts` instead), so this
+  follows that same established convention rather than introducing the first `push.test.ts` for
+  one small gate function.
+- `packages/tenant-config/README.md` updated: `generate`'s `--dir` bullet and entity-type list now
+  mention `Custom Domain (Auth0-managed)` as a third built-in type, and `push`'s own section notes
+  the post-import CNAME reporting.
+- Build/test/lint/format all green (999 tests passing).
+
+## Next step
+
+Branding themes, then prompts custom text - neither started yet.

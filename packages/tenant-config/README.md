@@ -106,9 +106,10 @@ npm run pull -- --tenant my-tenant --file "tenants/my-tenant/clients/My App.json
 - `--entity <name...>` - pulls one or more entity types in full.
 - `--local` - pulls every entity type that already has a directory for this tenant.
 - `--all` - pulls every entity type `entityRegistry.ts` knows about - every entity module that
-  actually exists under `packages/core/src/management-api/` (today: `clients`, `action-modules`,
-  `actions`, `settings`, `universal-login-template`, `mfa`, and `prompts-partials`). A new entity
-  becomes pullable by adding one entry there once its management-api module exists.
+  actually exists under `packages/core/src/management-api/` (today: `clients`, `custom-domains`,
+  `action-modules`, `actions`, `settings`, `universal-login-template`, `mfa`, and
+  `prompts-partials`). A new entity becomes pullable by adding one entry there once its
+  management-api module exists.
 - No mode flag - prompts for one, then (for "a specific file"/"a specific entity type") prompts
   again from what's actually local. Omit `--tenant` and you're prompted to pick a tenant too
   (skipped if only one exists).
@@ -146,6 +147,14 @@ A field a GET never echoes back (a provider's secret key/certificate) is handled
 other secret-bearing field in this project is - add it to the local file with a `##PLACEHOLDER##`
 and the matching `.env` value (see `keywordPlaceholders.ts`); nothing `mfa`-specific is needed for
 that.
+
+`custom-domains` is a standard collection, identified by `custom_domain_id`. Marking a local
+record `"is_default": true` makes it the tenant's default custom domain on the next push - handled
+through the separate `PATCH /custom-domains/default` endpoint (`entityRegistry.ts`'s
+`publishAfterWrite`), not through `create`/`update` themselves, which don't accept that field.
+Verifying a new custom domain's DNS ownership (`verify`) and the ad hoc `test` call are both out of
+scope for this project - neither maps onto a plain CRUD write, and `auth0-deploy-cli`'s own handler
+never calls them either.
 
 `prompts-partials` covers `/prompts/{prompt}/partials` - custom Liquid snippets inserted into
 specific screens of the New Universal Login experience. There's no list endpoint, so (same as
@@ -186,9 +195,9 @@ from `.env` (for a `Grant` template's `audience`), never writes to Auth0 itself.
 - `--dir <path>` - directory to read templates from. Templates live in a separate, privately-cloned
   repo (`auth0-templates`); without `--dir`, this assumes that repo is checked out as a sibling of
   the current project directory (`../auth0-templates/templates`). Only matters for every entity
-  type but `Partial`/`ULP Template` (below) - those work with no templates directory at all, so its
-  absence (the default location not existing) is no longer a hard error up front; an explicitly
-  passed `--dir` that doesn't exist still is.
+  type but `Partial`/`ULP Template`/`Custom Domain (Auth0-managed)` (below) - those work with no
+  templates directory at all, so its absence (the default location not existing) is no longer a
+  hard error up front; an explicitly passed `--dir` that doesn't exist still is.
 - `--import` - declared (matching `003 Restructure.md`'s planned flags) but not implemented;
   `generate` throws clearly if it's passed.
 
@@ -220,6 +229,15 @@ directory defines its own `ULP Template > <name>` entry (reading its content via
 `ULP Template > Dev panel`), it's offered alongside "Starter"; a same-named entry overrides the
 built-in. Since this entity is a singleton (one template per tenant), picking anything when local
 content already exists prompts to overwrite rather than refusing.
+
+`Custom Domain (Auth0-managed)` (for `custom-domains`, also covered under `pull`) is the third
+built-in type - prompts only for the domain name and writes
+`tenants/<tenant>/custom-domains/<domain>.json` with just `domain` and `type: "auth0_managed_certs"`,
+the two fields `POST /custom-domains` requires. Only the Auth0-managed certificate type is
+offered here - a self-managed one needs its own certificate/key uploaded out of band, which doesn't
+fit a generated "basic structure." If a file for that domain already exists locally, generating it
+again prompts to overwrite rather than refusing. Run `push --import` afterward to actually create it
+on the tenant - see `push`'s own section below for what that shows you once it has.
 
 A `Solution > ...` template can include a `solution.json` file listing the other top-level
 templates (by their full `Type > Name`) it's built from. Every referenced template is checked for
@@ -273,6 +291,12 @@ only ever updates a record that already has one (`pushEntity.ts`'s `requireIdent
   entity without the one-or-all prompt.
 - No mode flag - prompts for one, offering only files that already have an identifier for "a
   specific file" (a new one belongs to `--import` instead).
+
+Importing a new `custom-domains` file prints the DNS record the tenant's response says to add -
+Auth0 returns this (`verification.methods`) as soon as the domain's created, so there's no need to
+go open the local file just to find it. Only shown on import (create), not a later `push`/update of
+the same record.
+
 - `--delete` and `--changed-only` are declared (matching `003 Restructure.md`'s planned flags) but
   not implemented - `push` throws clearly if either is passed. Deleting records now lives in its
   own `delete` command instead (below), gated behind its own tenant type rather than a flag on a
